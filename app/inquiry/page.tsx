@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
+import Reveal from "@/components/Reveal";
 
 export default function InquiryPage() {
   const initialFilled = useRef(false);
@@ -89,17 +90,23 @@ ${formData.message}`
       {/* Page Header */}
       <section className="relative bg-blue-950 text-white py-16 md:py-20 overflow-hidden">
         <div
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.15),transparent_55%)]"
+          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.15),transparent_55%)] mesh-glow"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute -bottom-16 -left-10 w-72 h-72 rounded-full bg-blue-500/10 blur-3xl animate-float-slow"
           aria-hidden="true"
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="eyebrow text-blue-300 mb-4">CONTACT</p>
-          <h1 className="font-mincho text-3xl md:text-4xl font-semibold mb-5 tracking-tight">お問い合わせ</h1>
-          <div className="accent-rule mb-5" />
-          <p className="text-blue-200/90 max-w-2xl leading-relaxed">
-            製品・サービスに関するお問い合わせ、お見積もりのご依頼など、
-            お気軽にご連絡ください。
-          </p>
+          <Reveal variant="fade-up">
+            <p className="eyebrow text-blue-300 mb-4">CONTACT</p>
+            <h1 className="font-mincho text-3xl md:text-4xl font-semibold mb-5 tracking-tight">お問い合わせ</h1>
+            <div className="accent-rule-anim mb-5" />
+            <p className="text-blue-200/90 max-w-2xl leading-relaxed">
+              製品・サービスに関するお問い合わせ、お見積もりのご依頼など、
+              お気軽にご連絡ください。
+            </p>
+          </Reveal>
         </div>
       </section>
 
@@ -118,7 +125,7 @@ ${formData.message}`
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
             {/* Contact Information */}
-            <div className="lg:col-span-1 space-y-8">
+            <Reveal variant="slide-left" className="lg:col-span-1 space-y-8">
               <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
                 <h2 className="section-heading text-xl text-gray-900 mb-6">
                   連絡先
@@ -215,10 +222,10 @@ ${formData.message}`
                   <li>・いただいた個人情報は、お問い合わせ対応以外の目的では使用いたしません。</li>
                 </ul>
               </div>
-            </div>
+            </Reveal>
 
             {/* Inquiry Form */}
-            <div className="lg:col-span-2">
+            <Reveal variant="slide-right" delay={120} className="lg:col-span-2">
               <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
                 <h2 className="section-heading text-xl text-gray-900 mb-8">
                   メールでのお問い合わせ
@@ -366,7 +373,7 @@ ${formData.message}`
                   <div className="pt-4">
                     <button
                       type="submit"
-                      className="w-full bg-blue-900 text-white px-8 py-4 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 text-lg shadow-lg hover:shadow-xl hover:-translate-y-0.5"
+                      className="btn-sheen w-full bg-blue-900 text-white px-8 py-4 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 text-lg shadow-lg hover:shadow-xl hover:-translate-y-0.5"
                     >
                       メールで送信する
                     </button>
@@ -376,7 +383,7 @@ ${formData.message}`
                   </div>
                 </form>
               </div>
-            </div>
+            </Reveal>
           </div>
         </div>
       </section>

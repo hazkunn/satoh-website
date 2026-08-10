@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Reveal from "@/components/Reveal";
 
 const services = [
   {
@@ -61,17 +62,25 @@ export default function ServicesPage() {
       {/* Page Header */}
       <section className="relative bg-blue-950 text-white py-16 md:py-20 overflow-hidden">
         <div
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.15),transparent_55%)]"
+          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.15),transparent_55%)] mesh-glow"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute -bottom-16 -left-10 w-72 h-72 rounded-full bg-blue-500/10 blur-3xl animate-float-slow"
           aria-hidden="true"
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="eyebrow text-blue-300 mb-4">SERVICES</p>
-          <h1 className="font-mincho text-3xl md:text-4xl font-semibold mb-5 tracking-tight">サービス紹介</h1>
-          <div className="accent-rule mb-5" />
-          <p className="text-blue-200/90 max-w-2xl leading-relaxed">
-            サトー産業は、製品販売から技術サポート、物流、設備導入まで、
-            お客様のビジネスをトータルにサポートするサービスを提供しております。
-          </p>
+          <Reveal variant="fade-up">
+            <p className="eyebrow text-blue-300 mb-4">SERVICES</p>
+            <h1 className="font-mincho text-3xl md:text-4xl font-semibold mb-5 tracking-tight">
+              サービス紹介
+            </h1>
+            <div className="accent-rule-anim mb-5" />
+            <p className="text-blue-200/90 max-w-2xl leading-relaxed">
+              サトー産業は、製品販売から技術サポート、物流、設備導入まで、
+              お客様のビジネスをトータルにサポートするサービスを提供しております。
+            </p>
+          </Reveal>
         </div>
       </section>
 
@@ -91,8 +100,9 @@ export default function ServicesPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="space-y-16">
             {services.map((service, index) => (
-              <div
+              <Reveal
                 key={service.title}
+                variant={index % 2 === 0 ? "slide-right" : "slide-left"}
                 className={`flex flex-col ${
                   index % 2 === 0 ? "md:flex-row" : "md:flex-row-reverse"
                 } gap-8 items-start`}
@@ -152,28 +162,36 @@ export default function ServicesPage() {
                     </p>
                   </div>
                 </div>
-              </div>
+              </Reveal>
             ))}
           </div>
 
           {/* CTA */}
-          <div className="mt-16 bg-gradient-to-br from-blue-900 to-blue-950 rounded-2xl p-8 md:p-12 text-center text-white shadow-lg">
-            <p className="eyebrow text-blue-300 mb-4">CONTACT</p>
-            <h2 className="font-mincho text-2xl md:text-3xl font-semibold mb-4 tracking-tight">
-              サービスの詳細について
-            </h2>
-            <div className="accent-rule mx-auto mb-6" />
-            <p className="text-blue-200/90 mb-8 max-w-2xl mx-auto leading-relaxed">
-              各サービスの詳細やお見積もりについては、お気軽にお問い合わせください。
-              専門スタッフが丁寧にご対応いたします。
-            </p>
-            <Link
-              href="/company"
-              className="inline-block bg-white text-blue-900 px-8 py-3 rounded-lg font-semibold hover:bg-blue-50 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
-            >
-              お問い合わせ
-            </Link>
-          </div>
+          <Reveal variant="scale-up">
+            <div className="relative mt-16 bg-gradient-to-br from-blue-900 to-blue-950 rounded-2xl p-8 md:p-12 text-center text-white shadow-lg overflow-hidden">
+              <div
+                className="absolute -top-12 -right-8 w-56 h-56 rounded-full bg-blue-500/10 blur-3xl animate-float"
+                aria-hidden="true"
+              />
+              <div className="relative">
+                <p className="eyebrow text-blue-300 mb-4">CONTACT</p>
+                <h2 className="font-mincho text-2xl md:text-3xl font-semibold mb-4 tracking-tight">
+                  サービスの詳細について
+                </h2>
+                <div className="accent-rule mx-auto mb-6" />
+                <p className="text-blue-200/90 mb-8 max-w-2xl mx-auto leading-relaxed">
+                  各サービスの詳細やお見積もりについては、お気軽にお問い合わせください。
+                  専門スタッフが丁寧にご対応いたします。
+                </p>
+                <Link
+                  href="/company"
+                  className="btn-sheen inline-block bg-white text-blue-900 px-8 py-3 rounded-lg font-semibold hover:bg-blue-50 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
+                >
+                  お問い合わせ
+                </Link>
+              </div>
+            </div>
+          </Reveal>
         </div>
       </section>
     </>

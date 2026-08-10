@@ -1,10 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Lock body scroll while the mobile menu is open.
+  useEffect(() => {
+    document.body.style.overflow = isMenuOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isMenuOpen]);
 
   const navItems = [
     { href: "/", label: "ホーム" },
@@ -17,11 +33,25 @@ export default function Header() {
   ];
 
   return (
-    <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/70 sticky top-0 z-50">
+    <header
+      className={`bg-white/90 backdrop-blur-md border-b sticky top-0 z-50 transition-all duration-300 ${
+        scrolled
+          ? "border-slate-200/80 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.25)] bg-white/95"
+          : "border-slate-200/40"
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-20">
+        <div
+          className={`flex justify-between items-center transition-all duration-300 ${
+            scrolled ? "h-16" : "h-20"
+          }`}
+        >
           {/* Logo */}
-          <Link href="/" className="flex items-baseline space-x-2.5 group">
+          <Link
+            href="/"
+            className="flex items-baseline space-x-2.5 group"
+            onClick={() => setIsMenuOpen(false)}
+          >
             <span className="font-mincho text-2xl font-semibold text-blue-900 tracking-tight transition-colors group-hover:text-blue-700">
               サトー産業
             </span>
@@ -45,9 +75,10 @@ export default function Header() {
 
           {/* Mobile Menu Button */}
           <button
-            className="md:hidden p-2 rounded-md text-slate-600 hover:bg-slate-100 transition-colors"
+            className="md:hidden p-2 rounded-md text-slate-600 hover:bg-slate-100 transition-colors relative z-50"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
             aria-label="メニューを開く"
+            aria-expanded={isMenuOpen}
           >
             <svg
               className="h-6 w-6"
@@ -74,21 +105,58 @@ export default function Header() {
           </button>
         </div>
 
-        {/* Mobile Navigation */}
-        {isMenuOpen && (
-          <nav className="md:hidden pb-5 border-t border-slate-100">
-            {navItems.map((item) => (
+        {/* Mobile Navigation — animated slide/opacity overlay */}
+        <div
+          className={`md:hidden fixed inset-0 top-0 bg-white transition-all duration-300 ease-out ${
+            isMenuOpen
+              ? "opacity-100 pointer-events-auto"
+              : "opacity-0 pointer-events-none"
+          }`}
+          style={{ transitionDelay: isMenuOpen ? "0ms" : "120ms" }}
+        >
+          <div className="flex items-center h-20 px-4 sm:px-6 border-b border-slate-100">
+            <span className="font-mincho text-2xl font-semibold text-blue-900 tracking-tight">
+              サトー産業
+            </span>
+            <button
+              className="ml-auto p-2 rounded-md text-slate-600 hover:bg-slate-100 transition-colors"
+              onClick={() => setIsMenuOpen(false)}
+              aria-label="メニューを閉じる"
+            >
+              <svg
+                className="h-6 w-6"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          </div>
+          <nav className="px-4 sm:px-6 pt-6">
+            {navItems.map((item, i) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="block px-2 py-3.5 text-slate-700 hover:text-blue-900 hover:bg-blue-50/60 font-medium rounded-md transition-colors duration-200"
+                className="block px-2 py-3.5 text-slate-700 hover:text-blue-900 hover:bg-blue-50/60 font-medium rounded-md transition-all duration-200"
+                style={{
+                  transform: isMenuOpen ? "translateY(0)" : "translateY(12px)",
+                  opacity: isMenuOpen ? 1 : 0,
+                  transition: `transform 0.4s ease, opacity 0.4s ease`,
+                  transitionDelay: isMenuOpen ? `${120 + i * 50}ms` : "0ms",
+                }}
                 onClick={() => setIsMenuOpen(false)}
               >
                 {item.label}
               </Link>
             ))}
           </nav>
-        )}
+        </div>
       </div>
     </header>
   );

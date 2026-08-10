@@ -14,6 +14,48 @@
      uses the device's native Mincho face. */
   --font-mincho: "Hiragino Mincho ProN", "Yu Mincho", "游明朝", "Noto Serif JP",
     "Georgia", serif;
+
+  /* Decorative animation tokens (usable as animate-* utilities) */
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-float-slow: float 11s ease-in-out infinite;
+  --animate-ken-burns: ken-burns 24s ease-out infinite alternate;
+  --animate-gradient-pan: gradient-pan 16s ease infinite;
+  --animate-spin-slow: spin 18s linear infinite;
+  --animate-shimmer: shimmer 2.8s linear infinite;
+  --animate-fade-up: fade-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in: fade-in 0.9s ease both;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-18px); }
+}
+@keyframes ken-burns {
+  0% { transform: scale(1) translate(0, 0); }
+  100% { transform: scale(1.12) translate(-1.5%, -1%); }
+}
+@keyframes gradient-pan {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes accent-grow {
+  to { width: 3rem; }
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -24,6 +66,11 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: #1e3a8a;
+  color: #fff;
 }
 
 /* Premium shared utilities ------------------------------------------------- */
@@ -53,4 +100,86 @@ body {
   height: 2px;
   background: linear-gradient(90deg, #1e3a8a, #3b82f6);
   border-radius: 9999px;
+}
+
+/* Accent rule that grows in on render — pair with a <Reveal> parent.
+   Apply via className="accent-rule-anim". */
+.accent-rule-anim {
+  width: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #1e3a8a, #3b82f6);
+  border-radius: 9999px;
+  animation: accent-grow 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Diagonal light sweep on hover for premium buttons.
+   Apply via className="btn-sheen". */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-130%);
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 70%
+  );
+}
+.btn-sheen:hover::after {
+  animation: shimmer 0.9s ease;
+}
+
+/* Slowly panning gradient mesh for dark section backgrounds.
+   Apply via className="mesh-glow" with a gradient background. */
+.mesh-glow {
+  background-size: 200% 200%;
+  animation: gradient-pan 16s ease infinite;
+}
+
+/* Scroll reveal system ----------------------------------------------------- */
+/* Base hidden state; the .is-visible class (toggled by <Reveal>) animates in. */
+.reveal {
+  opacity: 0;
+  transform: translateY(30px);
+  transition:
+    opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+.reveal.reveal--fade-in {
+  transform: none;
+}
+.reveal.reveal--scale-up {
+  transform: scale(0.92);
+}
+.reveal.reveal--slide-left {
+  transform: translateX(-44px);
+}
+.reveal.reveal--slide-right {
+  transform: translateX(44px);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Accessibility: respect reduced-motion across the whole site. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

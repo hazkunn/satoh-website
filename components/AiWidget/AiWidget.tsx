@@ -7,6 +7,7 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   image?: string; // base64 image data
+  thinking?: string; // streamed reasoning/thought content (vision model)
 };
 
 const SESSION_KEY = "satoh-ai-messages";
@@ -115,6 +116,7 @@ export default function AiWidget() {
       content: input,
       ...(selectedImage ? { image: selectedImage } : {}),
     };
+    const hasImage = Boolean(selectedImage);
 
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
@@ -122,31 +124,64 @@ export default function AiWidget() {
     setIsLoading(true);
     setError(null);
 
+    // Add an empty assistant message that will be streamed into
+    setMessages((prev) => [
+      ...prev,
+      { role: "assistant", content: "", thinking: "" },
+    ]);
+
     try {
-      // Only send last 30 messages to prevent context overflow
       const apiMessages = messages
         .concat(userMessage)
         .slice(-30)
         .map((m) => ({
           role: m.role,
-          content: m.image
-            ? [
-                { type: "text", text: m.content || "この画像について教えてください" },
-                { type: "image_url", image_url: { url: m.image } },
-              ]
-            : m.content,
+          ...(m.image
+            ? {
+                content: [
+                  { type: "text", text: m.content || "この画像について教えてください" },
+                  { type: "image_url", image_url: { url: m.image } },
+                ],
+              }
+            : { content: m.content }),
         }));
 
-      const res = await fetch("/api/ai", {
+      // Route to the vision endpoint when an image is present, else the text model
+      const endpoint = hasImage ? "/api/ai/vision" : "/api/ai";
+
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: apiMessages }),
       });
 
+      // ── Vision endpoint returns an SSE stream ──────────────────
+      if (hasImage) {
+        const contentType = res.headers.get("content-type") || "";
+        if (!contentType.includes("text/event-stream")) {
+          // Non-stream fallback (e.g. error before streaming)
+          const data = await res.json().catch(() => ({}));
+          const text =
+            data.error ||
+            data.choices?.[0]?.message?.content ||
+            "申し訳ございません。画像認識サービスでエラーが発生しました。";
+          setMessages((prev) =>
+            prev.map((m, i) =>
+              i === prev.length - 1 ? { ...m, content: text } : m
+            )
+          );
+        } else {
+          await readSseStream(res);
+        }
+        return;
+      }
+
+      // ── Text endpoint returns JSON ────────────────────────────
       const data = await res.json();
 
       if (data.redirectUrl) {
-        // If AI wants to redirect, close chat and navigate
+        // Don't leave an empty bubble when redirecting
+        removeLastAssistant();
         setIsPanelOpen(false);
         router.push(data.redirectUrl);
         return;
@@ -156,21 +191,141 @@ export default function AiWidget() {
         data.choices?.[0]?.message?.content ||
         "申し訳ございません。応答の生成中にエラーが発生しました。";
 
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: assistantContent },
-      ]);
+      setMessages((prev) =>
+        prev.map((m, i) =>
+          i === prev.length - 1 ? { ...m, content: assistantContent } : m
+        )
+      );
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content:
-            "申し訳ございません。通信エラーが発生しました。もう一度お試しください。",
-        },
-      ]);
+      setMessages((prev) =>
+        prev.map((m, i) =>
+          i === prev.length - 1
+            ? {
+                ...m,
+                content: "申し訳ございません。通信エラーが発生しました。もう一度お試しください。",
+              }
+            : m
+        )
+      );
     } finally {
       setIsLoading(false);
+    }
+  };
+
+
+  // Remove the (possibly empty) trailing assistant bubble
+  const removeLastAssistant = () => {
+    setMessages((prev) =>
+      prev[prev.length - 1]?.role === "assistant" ? prev.slice(0, -1) : prev
+    );
+  };
+
+  // Parse an SSE response from the vision endpoint and stream it into the UI
+  const readSseStream = async (res: Response) => {
+    if (!res.body) return;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let thinking = "";
+    let content = "";
+
+    const patchMessage = (next: { thinking?: string; content?: string }) => {
+      setMessages((prev) =>
+        prev.map((m, i) =>
+          i === prev.length - 1
+            ? {
+                ...m,
+                thinking: next.thinking !== undefined ? next.thinking : m.thinking,
+                content: next.content !== undefined ? next.content : m.content,
+              }
+            : m
+        )
+      );
+      scrollToBottom();
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() || "";
+
+      for (const part of parts) {
+        if (!part.trim()) continue;
+
+        const eventLine = part.split("\n").find((l) => l.startsWith("event: "));
+        const eventName = eventLine ? eventLine.slice(7).trim() : undefined;
+
+        const dataLines = part
+          .split("\n")
+          .filter((l) => l.startsWith("data: "))
+          .map((l) => l.slice(6).trim());
+
+        if (eventName === "redirect" && dataLines.length > 0) {
+          const url = dataLines.join("");
+          removeLastAssistant();
+          setIsPanelOpen(false);
+          router.push(url);
+          return;
+        }
+        if (eventName === "done") continue;
+
+        for (const dataLine of dataLines) {
+          if (dataLine === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(dataLine);
+            const delta = parsed.choices?.[0]?.delta;
+            if (!delta) {
+              if (parsed.error) {
+                setError(
+                  typeof parsed.error === "string"
+                    ? parsed.error
+                    : "応答の生成中にエラーが発生しました。"
+                );
+              }
+              continue;
+            }
+            if (delta.reasoning_content) {
+              thinking += delta.reasoning_content;
+              patchMessage({ thinking });
+            }
+            if (delta.content) {
+              content += delta.content;
+              patchMessage({ content });
+            }
+          } catch {
+            // Ignore unparseable fragments
+          }
+        }
+      }
+    }
+
+    // Final flush of any leftover buffer
+    if (buffer.trim()) {
+      const dataLine = buffer.split("\n").find((l) => l.startsWith("data: "));
+      if (dataLine) {
+        const jsonStr = dataLine.slice(6).trim();
+        if (jsonStr !== "[DONE]") {
+          try {
+            const parsed = JSON.parse(jsonStr);
+            const delta = parsed.choices?.[0]?.delta;
+            if (delta?.reasoning_content) thinking += delta.reasoning_content;
+            if (delta?.content) content += delta.content;
+            patchMessage({ thinking, content });
+          } catch {
+            // ignored
+          }
+        }
+      }
+    }
+
+    // If the model produced nothing, show a friendly fallback
+    if (!content && !thinking) {
+      patchMessage({
+        content: "申し訳ございません。画像の解析に失敗しました。別の角度で撮った画像をお試しください。",
+      });
     }
   };
 
@@ -414,10 +569,26 @@ export default function AiWidget() {
                       />
                     </div>
                   )}
+                  {msg.role === "assistant" && msg.thinking ? (
+                    <details className="mb-2 group border border-blue-100 bg-blue-50/60 rounded-lg px-3 py-2">
+                      <summary className="text-xs font-semibold text-blue-700 cursor-pointer select-none flex items-center gap-1.5">
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                        </svg>
+                        分析中...
+                      </summary>
+                      <div className="mt-2 text-xs text-blue-800/90 whitespace-pre-wrap leading-relaxed">
+                        {msg.thinking}
+                      </div>
+                    </details>
+                  ) : null}
                   <div className="whitespace-pre-wrap">
                     {typeof renderMessageContent(msg.content) === "string"
                       ? msg.content
                       : renderMessageContent(msg.content)}
+                    {(isLoading || msg.thinking) && !msg.content ? (
+                      <span className="inline-block animate-pulse">▋</span>
+                    ) : null}
                   </div>
                 </div>
               </div>

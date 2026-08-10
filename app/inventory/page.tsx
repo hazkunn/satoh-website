@@ -1,13 +1,37 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { useState, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import { getAllCategories } from "@/lib/inventory";
 
 const inventoryData = getAllCategories();
 
 export default function InventoryPage() {
-  const [searchQuery, setSearchQuery] = useState("");
+  return (
+    <Suspense fallback={null}>
+      <InventoryContent />
+    </Suspense>
+  );
+}
+
+function InventoryContent() {
+  const searchParams = useSearchParams();
+  const urlSearch = (searchParams.get("search") || "").trim();
+
+  const [searchQuery, setSearchQuery] = useState(urlSearch);
+  const [lastUrlSearch, setLastUrlSearch] = useState(urlSearch);
+
+  // Adjust state during render when the ?search= URL param changes
+  // (e.g. when the AI assistant redirects to /inventory?search=...).
+  // This re-renders without cascading, and typing in the box is preserved
+  // because it doesn't modify the URL param.
+  if (lastUrlSearch !== urlSearch) {
+    setLastUrlSearch(urlSearch);
+    setSearchQuery(urlSearch);
+  }
+
   const [openCategories, setOpenCategories] = useState<Set<string>>(new Set());
   const [openSubCategories, setOpenSubCategories] = useState<Set<string>>(new Set());
   const [openProductTypes, setOpenProductTypes] = useState<Set<string>>(new Set());

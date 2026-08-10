@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Reveal from "@/components/Reveal";
 
 const manufacturers = [
   {
@@ -63,17 +64,25 @@ export default function ManufacturersPage() {
       {/* Page Header */}
       <section className="relative bg-blue-950 text-white py-16 md:py-20 overflow-hidden">
         <div
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.15),transparent_55%)]"
+          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.15),transparent_55%)] mesh-glow"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute -bottom-16 -left-10 w-72 h-72 rounded-full bg-blue-500/10 blur-3xl animate-float-slow"
           aria-hidden="true"
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="eyebrow text-blue-300 mb-4">PARTNERS</p>
-          <h1 className="font-mincho text-3xl md:text-4xl font-semibold mb-5 tracking-tight">取引メーカー</h1>
-          <div className="accent-rule mb-5" />
-          <p className="text-blue-200/90 max-w-2xl leading-relaxed">
-            サトー産業は、国内外の優れたメーカーと強固なパートナーシップを築き、
-            お客様に高品質な製品をお届けしております。
-          </p>
+          <Reveal variant="fade-up">
+            <p className="eyebrow text-blue-300 mb-4">PARTNERS</p>
+            <h1 className="font-mincho text-3xl md:text-4xl font-semibold mb-5 tracking-tight">
+              取引メーカー
+            </h1>
+            <div className="accent-rule-anim mb-5" />
+            <p className="text-blue-200/90 max-w-2xl leading-relaxed">
+              サトー産業は、国内外の優れたメーカーと強固なパートナーシップを築き、
+              お客様に高品質な製品をお届けしております。
+            </p>
+          </Reveal>
         </div>
       </section>
 
@@ -92,42 +101,49 @@ export default function ManufacturersPage() {
       <section className="py-16 md:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {manufacturers.map((category) => (
-              <div
+            {manufacturers.map((category, i) => (
+              <Reveal
                 key={category.category}
-                className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 hover:shadow-md hover:-translate-y-1 transition-all duration-300"
+                variant="scale-up"
+                delay={(i % 3) * 100}
+                className="h-full"
               >
-                <h2 className="font-mincho text-lg font-semibold text-blue-900 mb-6 pb-4 border-b border-gray-200 tracking-tight">
-                  {category.category}
-                </h2>
-                <ul className="space-y-3">
-                  {category.companies.map((company) => (
-                    <li
-                      key={company}
-                      className="text-gray-700 hover:text-blue-700 cursor-default transition-colors"
-                    >
-                      {company}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                <div className="group bg-white rounded-2xl shadow-sm border border-gray-100 p-8 hover:shadow-lg hover:-translate-y-1 transition-all duration-300 h-full overflow-hidden relative">
+                  <span className="absolute top-0 left-0 h-0.5 w-0 bg-gradient-to-r from-blue-700 to-blue-400 transition-all duration-500 group-hover:w-full" />
+                  <h2 className="font-mincho text-lg font-semibold text-blue-900 mb-6 pb-4 border-b border-gray-200 tracking-tight">
+                    {category.category}
+                  </h2>
+                  <ul className="space-y-3">
+                    {category.companies.map((company) => (
+                      <li
+                        key={company}
+                        className="text-gray-700 hover:text-blue-700 hover:translate-x-1 cursor-default transition-all duration-200"
+                      >
+                        {company}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Reveal>
             ))}
           </div>
 
-          <div className="mt-12 bg-gradient-to-br from-blue-50 to-slate-50 rounded-2xl p-8 text-center border border-blue-100/60">
-            <p className="text-gray-700 mb-4">
-              上記は一例です。その他多数のメーカー製品を取り扱っております。
-            </p>
-            <p className="text-gray-700 mb-6">
-              取り扱いメーカーについての詳細は、お気軽にお問い合わせください。
-            </p>
-            <Link
-              href="/company"
-              className="inline-block bg-blue-900 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
-            >
-              お問い合わせ
-            </Link>
-          </div>
+          <Reveal variant="scale-up" className="mt-12">
+            <div className="bg-gradient-to-br from-blue-50 to-slate-50 rounded-2xl p-8 text-center border border-blue-100/60">
+              <p className="text-gray-700 mb-4">
+                上記は一例です。その他多数のメーカー製品を取り扱っております。
+              </p>
+              <p className="text-gray-700 mb-6">
+                取り扱いメーカーについての詳細は、お気軽にお問い合わせください。
+              </p>
+              <Link
+                href="/company"
+                className="btn-sheen inline-block bg-blue-900 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
+              >
+                お問い合わせ
+              </Link>
+            </div>
+          </Reveal>
         </div>
       </section>
     </>

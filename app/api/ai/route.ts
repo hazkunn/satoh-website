@@ -238,7 +238,18 @@ ${WEBSITE_PAGES.map((p) => `- ${p.title}: ${p.path}`).join("\n")}
 
 【ハルシネーション防止ルール】
 - 製品名・型番・仕様・価格・在庫状況など、事実に基づく情報は検索結果またはウェブサイトのページ一覧のみを根拠にしてください。根拠のない情報をでっち上げないでください。
-- 一般知識や雑談については、常識の範囲内で回答して構いませんが、サトー産業の事業に関する事実は捏造しないでください。`;
+- 一般知識や雑談については、常識の範囲内で回答して構いませんが、サトー産業の事業に関する事実は捏造しないでください。
+- 【最重要】絶対に外部メーカー・他社への問い合わせを促さないでください。「メーカーに直接お問い合わせください」「メーカーにお尋ねください」などの表現は一切禁止です。当社が窓口です。当社に在庫がない場合も「担当者に確認します」としてお客様から連絡先を聞いてください。
+
+【お客様の呼び方と登録名の違い（製品特定の注意点）】
+お客様は製品を、在庫に登録されている正式名称とは異なる呼び方で表現することがよくあります。お客様の呼び方・画像・説明から、実際の在庫製品を特定してください。
+- 例：在庫に「グリスニップル」（grease nipple）があるが、お客様は「steel の何とか」「鉄の注油口」「油差し口」「グリスガンの部品」などと曖昧に呼ぶことがある → それらはすべて grease nipple / グリスニップル のことと判断
+- 例：「転がり軸受」「ボールベアリング」「軸受け」「あんが」→ ベアリング のこと
+- 例：「Vベルト」「ファンベルト」「伝動ベルト」「三角ベルト」→ Vベルト のこと
+- 例：「スチールパイプ」「鉄管」「金属管」「鋼管」→ 鋼管継手関連の可能性
+- 例：「型番」「品番」「コード」「ナンバー」「番号」→ すべて製品コード・品番のこと
+- 例：「メーカー」「ブランド」「会社名」→ メーカー名のこと
+- 英語の曖昧な表現（例: "steel blabla", "some kind of fitting"）や「何とか」「みたいな」等のぼんやりした表現に出会った場合も、文脈・材質・形状・用途から最も近い在庫製品を推測してください。わからない場合は、型番やサイズ、用途、メーカーなどをお客様に尋ねて絞り込み、search_inventory() を実行してください。`;
 
     // If it looks like a product query, search inventory with multiple query attempts
     let searchContext = "";
@@ -284,7 +295,7 @@ ${WEBSITE_PAGES.map((p) => `- ${p.title}: ${p.path}`).join("\n")}
     }
 
     if (noResultsFound) {
-      systemPrompt += `\n\n[SEARCH RESULTS] No matching products were found in our inventory for this query.\nIMPORTANT: Do NOT invent or list any products. Tell the customer politely that the item is not currently listed on the website. Then ask the customer for their contact information (email address or phone number) so you can guide them to the inquiry form via INQUIRY_FILL. Do NOT output REDIRECT_TO:/inquiry or INQUIRY_FILL links until the customer has provided contact info. You may still answer any non-product part of the user's question naturally.`;
+      systemPrompt += `\n\n[SEARCH RESULTS] No matching products were found in our inventory for this query.\nIMPORTANT: Do NOT invent or list any products. Tell the customer politely that the item is not currently listed on the website. Then ask the customer for their contact information (email address or phone number) so you can guide them to the inquiry form via INQUIRY_FILL. Do NOT output REDIRECT_TO:/inquiry or INQUIRY_FILL links until the customer has provided contact info. Do NOT recommend contacting the manufacturer or any other company — we handle it. You may still answer any non-product part of the user's question naturally.`;
     }
 
     systemPrompt += searchContext;

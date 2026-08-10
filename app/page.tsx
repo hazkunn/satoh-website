@@ -1,13 +1,21 @@
 import Link from "next/link";
+import Reveal from "@/components/Reveal";
+import CountUp from "@/components/CountUp";
 
 export default function Home() {
   return (
     <>
       {/* ===== HERO SECTION ===== */}
-      <section
-        className="relative bg-cover bg-center text-white"
-        style={{ backgroundImage: "url('/api/files/uploads/company_building.webp')" }}
-      >
+      <section className="relative text-white overflow-hidden">
+        {/* Ken Burns animated background image */}
+        <div
+          className="absolute inset-0 bg-cover bg-center animate-ken-burns"
+          style={{
+            backgroundImage:
+              "url('/api/files/uploads/company_building.webp')",
+          }}
+          aria-hidden="true"
+        />
         {/* Premium left-to-right scrim for text legibility without dimming the building */}
         <div
           className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/40 to-black/10"
@@ -17,33 +25,57 @@ export default function Home() {
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 lg:gap-12 items-center">
             {/* Left side — existing hero content (60%) */}
             <div className="lg:col-span-3">
-              <p className="text-white/80 font-semibold tracking-[0.2em] uppercase text-xs md:text-sm mb-5 drop-shadow-sm">
+              <p
+                className="text-white/80 font-semibold tracking-[0.2em] uppercase text-xs md:text-sm mb-5 drop-shadow-sm"
+                style={{
+                  animation: "fade-up 0.7s ease both",
+                  animationDelay: "0.1s",
+                }}
+              >
                 産業資材・設備機器のトータルサプライヤー
               </p>
               <h1
                 className="font-mincho text-4xl md:text-5xl lg:text-6xl font-semibold mb-6 leading-[1.25] tracking-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]"
+                style={{
+                  animation: "fade-up 0.8s cubic-bezier(0.16,1,0.3,1) both",
+                  animationDelay: "0.25s",
+                }}
               >
                 必要な製品を、
                 <br />
                 <span className="text-white/90">最適な形でご提供します。</span>
               </h1>
-              <p className="text-lg md:text-xl text-white/85 mb-10 leading-relaxed drop-shadow-sm">
+              <p
+                className="text-lg md:text-xl text-white/85 mb-10 leading-relaxed drop-shadow-sm"
+                style={{
+                  animation: "fade-up 0.8s cubic-bezier(0.16,1,0.3,1) both",
+                  animationDelay: "0.4s",
+                }}
+              >
                 型番不明・廃番品・初めてのお取引——どんな条件でも構いません。
                 お客様からいただいた情報をもとに、最適な製品のマッチング、
                 代替品のご提案、在庫確認までワンストップで対応いたします。
                 <br />
-                <span className="text-white/70 text-base">愛媛県内のお客様を迅速にサポートいたします。</span>
+                <span className="text-white/70 text-base">
+                  愛媛県内のお客様を迅速にサポートいたします。
+                </span>
               </p>
-              <div className="flex flex-wrap gap-4">
+              <div
+                className="flex flex-wrap gap-4"
+                style={{
+                  animation: "fade-up 0.8s cubic-bezier(0.16,1,0.3,1) both",
+                  animationDelay: "0.55s",
+                }}
+              >
                 <Link
                   href="/inquiry"
-                  className="inline-block bg-white text-blue-900 px-8 py-3 rounded-lg font-semibold hover:bg-blue-50 transition-colors duration-200 shadow-lg"
+                  className="btn-sheen inline-block bg-white text-blue-900 px-8 py-3 rounded-lg font-semibold hover:bg-blue-50 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
                 >
                   アイテムを依頼する
                 </Link>
                 <Link
                   href="/inventory"
-                  className="inline-block border-2 border-white/80 text-white px-8 py-3 rounded-lg font-semibold hover:bg-white/15 transition-colors duration-200 backdrop-blur-sm"
+                  className="inline-block border-2 border-white/80 text-white px-8 py-3 rounded-lg font-semibold hover:bg-white/15 hover:border-white transition-all duration-200 backdrop-blur-sm"
                 >
                   在庫商品を確認する
                 </Link>
@@ -54,7 +86,11 @@ export default function Home() {
             <div className="lg:col-span-2">
               <Link
                 href="/exhibition"
-                className="block bg-white/10 backdrop-blur-md border border-white/25 rounded-2xl p-8 hover:bg-white/20 transition-all duration-300 group shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
+                className="block bg-white/10 backdrop-blur-md border border-white/25 rounded-2xl p-8 hover:bg-white/20 hover:-translate-y-1 transition-all duration-300 group shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
+                style={{
+                  animation: "fade-up 0.9s cubic-bezier(0.16,1,0.3,1) both",
+                  animationDelay: "0.7s",
+                }}
               >
                 <div className="flex items-center gap-2 mb-3">
                   <span className="bg-yellow-400 text-yellow-900 text-xs font-bold px-3 py-1 rounded-full">
@@ -64,15 +100,27 @@ export default function Home() {
                 <h2 className="font-mincho text-2xl md:text-3xl font-semibold mb-1 tracking-tight">
                   テクノメッセ
                 </h2>
-                <p className="text-white/60 text-sm mb-4 tracking-[0.2em]">TECHNOMESSE</p>
+                <p className="text-white/60 text-sm mb-4 tracking-[0.2em]">
+                  TECHNOMESSE
+                </p>
                 <p className="text-white/85 text-sm leading-relaxed mb-6">
                   最新の産業技術・製品が一堂に集う展示会。
                   実際に製品に触れ、専門スタッフが直接ご説明いたします。
                 </p>
                 <span className="inline-flex items-center gap-1 text-white font-semibold text-sm group-hover:gap-2 transition-all">
                   詳細を見る
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="m9 5 7 7-7 7" />
+                  <svg
+                    className="w-4 h-4"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="m9 5 7 7-7 7"
+                    />
                   </svg>
                 </span>
               </Link>
@@ -85,20 +133,27 @@ export default function Home() {
       <section className="py-20 md:py-28">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
-            <p className="eyebrow text-blue-700 mb-4">PROCESS</p>
-            <h2 className="section-heading text-3xl md:text-4xl text-gray-900 mb-4">
-              たったの4ステップ
-            </h2>
-            <div className="accent-rule mx-auto mb-6" />
-            <p className="text-gray-500 max-w-2xl mx-auto leading-relaxed">
+            <Reveal variant="fade-up">
+              <p className="eyebrow text-blue-700 mb-4">PROCESS</p>
+              <h2 className="section-heading text-3xl md:text-4xl text-gray-900 mb-4">
+                たったの4ステップ
+              </h2>
+              <div className="accent-rule-anim mx-auto mb-6" />
+              <p className="text-gray-500 max-w-2xl mx-auto leading-relaxed">
                 お客様に必要なのは「アイテムの情報をお伝えいただく」ことだけ。
                 専門スタッフが最適な製品を調査・提案いたします。
-            </p>
+              </p>
+            </Reveal>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 relative">
-            {/* Connecting line (desktop) */}
-            <div className="hidden md:block absolute top-12 left-[12.5%] right-[12.5%] h-px bg-gradient-to-r from-blue-200 via-blue-300 to-blue-200" />
+            {/* Connecting line (desktop) — grows in on reveal */}
+            <Reveal
+              variant="fade-in"
+              className="hidden md:block absolute top-12 left-[12.5%] right-[12.5%] h-px"
+            >
+              <div className="h-px w-full bg-gradient-to-r from-blue-200 via-blue-300 to-blue-200 origin-left animate-[fade-in_1.2s_ease_forwards]" />
+            </Reveal>
 
             {[
               {
@@ -145,10 +200,15 @@ export default function Home() {
                   </svg>
                 ),
               },
-            ].map((item) => (
-              <div key={item.step} className="relative">
+            ].map((item, i) => (
+              <Reveal
+                key={item.step}
+                variant="scale-up"
+                delay={i * 140}
+                className="relative"
+              >
                 {/* Step number badge */}
-                <div className="w-24 h-24 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-blue-900 to-blue-800 text-white flex items-center justify-center relative z-10 shadow-lg shadow-blue-900/20 ring-1 ring-white/10">
+                <div className="w-24 h-24 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-blue-900 to-blue-800 text-white flex items-center justify-center relative z-10 shadow-lg shadow-blue-900/20 ring-1 ring-white/10 transition-transform duration-300 group-hover/badge:scale-110 group-hover/badge:-rotate-3">
                   {item.icon}
                 </div>
                 {/* Step label */}
@@ -161,7 +221,7 @@ export default function Home() {
                 <p className="text-center text-gray-500 text-sm leading-relaxed">
                   {item.description}
                 </p>
-              </div>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -171,15 +231,17 @@ export default function Home() {
       <section className="bg-gray-50 py-20 md:py-28">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
-            <p className="eyebrow text-blue-700 mb-4">CATEGORIES</p>
-            <h2 className="section-heading text-3xl md:text-4xl text-gray-900 mb-4">
-              あらゆるアイテムに対応
-            </h2>
-            <div className="accent-rule mx-auto mb-6" />
-            <p className="text-gray-500 max-w-2xl mx-auto leading-relaxed">
-              製造業から建設・プラントまで、幅広い分野の産業資材・設備機器をカバー。
-              お客様の「探しているけど見つからない」を解決します。
-            </p>
+            <Reveal variant="fade-up">
+              <p className="eyebrow text-blue-700 mb-4">CATEGORIES</p>
+              <h2 className="section-heading text-3xl md:text-4xl text-gray-900 mb-4">
+                あらゆるアイテムに対応
+              </h2>
+              <div className="accent-rule-anim mx-auto mb-6" />
+              <p className="text-gray-500 max-w-2xl mx-auto leading-relaxed">
+                製造業から建設・プラントまで、幅広い分野の産業資材・設備機器をカバー。
+                お客様の「探しているけど見つからない」を解決します。
+              </p>
+            </Reveal>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
@@ -224,32 +286,65 @@ export default function Home() {
                 items: "搬送機器・産業用ロボット・エアコン",
                 href: "/inventory",
               },
-            ].map((cat) => (
-              <Link
+            ].map((cat, i) => (
+              <Reveal
                 key={cat.label}
-                href={cat.href}
-                className="bg-white rounded-xl p-6 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 border border-gray-100 hover:border-blue-200 group"
+                variant="fade-up"
+                delay={(i % 4) * 90}
+                className="h-full"
               >
-                <h3 className="font-semibold text-gray-900 mb-2 group-hover:text-blue-800 transition-colors">
-                  {cat.label}
-                </h3>
-                <p className="text-xs text-gray-400 leading-relaxed">
-                  {cat.items}
-                </p>
-              </Link>
+                <Link
+                  href={cat.href}
+                  className="group relative block bg-white rounded-xl p-6 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 border border-gray-100 hover:border-blue-200 overflow-hidden h-full"
+                >
+                  {/* Sliding top accent bar */}
+                  <span className="absolute top-0 left-0 h-0.5 w-0 bg-gradient-to-r from-blue-700 to-blue-400 transition-all duration-500 group-hover:w-full" />
+                  <h3 className="font-semibold text-gray-900 mb-2 group-hover:text-blue-800 transition-colors flex items-center gap-2">
+                    {cat.label}
+                    <svg
+                      className="w-4 h-4 text-blue-400 opacity-0 -translate-x-2 transition-all duration-300 group-hover:opacity-100 group-hover:translate-x-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="m9 5 7 7-7 7"
+                      />
+                    </svg>
+                  </h3>
+                  <p className="text-xs text-gray-400 leading-relaxed">
+                    {cat.items}
+                  </p>
+                </Link>
+              </Reveal>
             ))}
           </div>
 
           <div className="text-center mt-12">
-            <Link
-              href="/inventory"
-              className="inline-flex items-center gap-2 text-blue-900 font-semibold hover:text-blue-700 transition-colors"
-            >
-              もっと見る
-              <svg className="w-4 h-4 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="m9 5 7 7-7 7" />
-              </svg>
-            </Link>
+            <Reveal variant="fade-in">
+              <Link
+                href="/inventory"
+                className="inline-flex items-center gap-2 text-blue-900 font-semibold hover:text-blue-700 transition-colors group"
+              >
+                もっと見る
+                <svg
+                  className="w-4 h-4 mt-0.5 transition-transform duration-300 group-hover:translate-x-1"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="m9 5 7 7-7 7"
+                  />
+                </svg>
+              </Link>
+            </Reveal>
           </div>
         </div>
       </section>
@@ -258,17 +353,21 @@ export default function Home() {
       <section className="py-20 md:py-28">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
-            <p className="eyebrow text-blue-700 mb-4">OUR STRENGTHS</p>
-            <h2 className="section-heading text-3xl md:text-4xl text-gray-900 mb-4">
-              サトー産業が選ばれる理由
-            </h2>
-            <div className="accent-rule mx-auto mb-6" />
-            <p className="text-gray-500 max-w-2xl mx-auto leading-relaxed">
+            <Reveal variant="fade-up">
+              <p className="eyebrow text-blue-700 mb-4">OUR STRENGTHS</p>
+              <h2 className="section-heading text-3xl md:text-4xl text-gray-900 mb-4">
+                サトー産業が選ばれる理由
+              </h2>
+              <div className="accent-rule-anim mx-auto mb-6" />
+              <p className="text-gray-500 max-w-2xl mx-auto leading-relaxed">
                 単なる製品販売ではなく、「探す」から「届ける」までを一貫して代行。
                 お客様の負担を徹底的に削減します。
                 <br />
-                <span className="text-gray-400 text-sm">所在地：愛媛県四国中央市</span>
-            </p>
+                <span className="text-gray-400 text-sm">
+                  所在地：愛媛県四国中央市
+                </span>
+              </p>
+            </Reveal>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -277,7 +376,8 @@ export default function Home() {
                 title: "圧倒的な\n取引ネットワーク",
                 description:
                   "国内外250社以上の優良メーカーと直接取引。特殊品・廃番品もネットワークを駆使して調査可能です。",
-                stat: "250+",
+                stat: 250,
+                statSuffix: "+",
                 statLabel: "提携メーカー",
                 href: "/manufacturers",
               },
@@ -285,7 +385,8 @@ export default function Home() {
                 title: "代替品提案の\nプロフェッショナル",
                 description:
                   "廃番・生産終了品でも、スペック・互換性を徹底分析し最適な代替品をご提案。純正品比30〜50%コストダウンも実現。",
-                stat: "5,000+",
+                stat: 5000,
+                statSuffix: "+",
                 statLabel: "代替提案実績",
                 href: "/services",
               },
@@ -293,28 +394,41 @@ export default function Home() {
                 title: "スピード対応\n在庫即納体制",
                 description:
                   "豊富な在庫を常時確保。在庫品は即日出荷も可能。お急ぎの依頼にもスピーディーに対応いたします。",
-                stat: "10,000+",
+                stat: 10000,
+                statSuffix: "+",
                 statLabel: "在庫アイテム数",
                 href: "/inventory",
               },
-            ].map((item) => (
-              <Link
+            ].map((item, i) => (
+              <Reveal
                 key={item.title}
-                href={item.href}
-                className="bg-white rounded-2xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 p-8 group border border-gray-100 hover:border-blue-200"
+                variant={i % 2 === 0 ? "slide-left" : "slide-right"}
+                delay={i * 120}
+                className="h-full"
               >
-                {/* Stat highlight */}
-                <div className="mb-6 pb-6 border-b border-gray-100">
-                  <span className="font-mincho text-4xl font-semibold text-blue-900 tracking-tight">{item.stat}</span>
-                  <span className="text-sm text-gray-400 ml-2">{item.statLabel}</span>
-                </div>
-                <h3 className="section-heading text-xl text-gray-900 mb-4 group-hover:text-blue-800 transition-colors whitespace-pre-line leading-snug">
-                  {item.title}
-                </h3>
-                <p className="text-gray-600 leading-relaxed text-sm">
-                  {item.description}
-                </p>
-              </Link>
+                <Link
+                  href={item.href}
+                  className="group relative block bg-white rounded-2xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 p-8 border border-gray-100 hover:border-blue-200 overflow-hidden h-full"
+                >
+                  {/* Subtle hover gradient sheen */}
+                  <span className="absolute inset-0 bg-gradient-to-br from-blue-50/0 to-blue-100/0 group-hover:from-blue-50/40 group-hover:to-transparent transition-all duration-500 pointer-events-none" />
+                  {/* Stat highlight */}
+                  <div className="relative mb-6 pb-6 border-b border-gray-100">
+                    <span className="font-mincho text-4xl font-semibold text-blue-900 tracking-tight">
+                      <CountUp end={item.stat} suffix={item.statSuffix} />
+                    </span>
+                    <span className="text-sm text-gray-400 ml-2">
+                      {item.statLabel}
+                    </span>
+                  </div>
+                  <h3 className="relative section-heading text-xl text-gray-900 mb-4 group-hover:text-blue-800 transition-colors whitespace-pre-line leading-snug">
+                    {item.title}
+                  </h3>
+                  <p className="relative text-gray-600 leading-relaxed text-sm">
+                    {item.description}
+                  </p>
+                </Link>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -336,61 +450,91 @@ export default function Home() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {/* Case 1 */}
-            <div className="bg-white rounded-2xl p-8 shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-100">
-              <div className="flex items-center gap-2 mb-4">
-                <span className="bg-blue-50 text-blue-800 text-xs font-semibold px-3 py-1 rounded-full">機械部品</span>
-                <span className="bg-orange-50 text-orange-800 text-xs font-semibold px-3 py-1 rounded-full">廃番品</span>
+            <Reveal variant="fade-up" className="h-full">
+              <div className="group bg-white rounded-2xl p-8 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 border border-gray-100 h-full">
+                <div className="flex items-center gap-2 mb-4">
+                  <span className="bg-blue-50 text-blue-800 text-xs font-semibold px-3 py-1 rounded-full">
+                    機械部品
+                  </span>
+                  <span className="bg-orange-50 text-orange-800 text-xs font-semibold px-3 py-1 rounded-full">
+                    廃番品
+                  </span>
+                </div>
+                <h3 className="section-heading text-lg text-gray-900 mb-4">
+                  生産終了のモーター代替品を調査
+                </h3>
+                <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm">
+                  <p className="text-gray-400 mb-1">依頼内容</p>
+                  <p className="text-gray-700">
+                    「10年前に購入したA社のモーターが故障。型番XX-500は廃番。代替品を探してほしい」
+                  </p>
+                </div>
+                <div className="text-sm text-gray-600">
+                  <p className="font-semibold text-green-700 mb-1">解決策</p>
+                  <p>
+                    スペックを分析し、互換性のあるB社の後継機種を提案。納期3日・コスト20%ダウンを実現。
+                  </p>
+                </div>
               </div>
-              <h3 className="section-heading text-lg text-gray-900 mb-4">
-                生産終了のモーター代替品を調査
-              </h3>
-              <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm">
-                <p className="text-gray-400 mb-1">依頼内容</p>
-                <p className="text-gray-700">「10年前に購入したA社のモーターが故障。型番XX-500は廃番。代替品を探してほしい」</p>
-              </div>
-              <div className="text-sm text-gray-600">
-                <p className="font-semibold text-green-700 mb-1">解決策</p>
-                <p>スペックを分析し、互換性のあるB社の後継機種を提案。納期3日・コスト20%ダウンを実現。</p>
-              </div>
-            </div>
+            </Reveal>
 
             {/* Case 2 */}
-            <div className="bg-white rounded-2xl p-8 shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-100">
-              <div className="flex items-center gap-2 mb-4">
-                <span className="bg-purple-50 text-purple-800 text-xs font-semibold px-3 py-1 rounded-full">安全用品</span>
-                <span className="bg-green-50 text-green-800 text-xs font-semibold px-3 py-1 rounded-full">コスト削減</span>
+            <Reveal variant="fade-up" delay={120} className="h-full">
+              <div className="group bg-white rounded-2xl p-8 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 border border-gray-100 h-full">
+                <div className="flex items-center gap-2 mb-4">
+                  <span className="bg-purple-50 text-purple-800 text-xs font-semibold px-3 py-1 rounded-full">
+                    安全用品
+                  </span>
+                  <span className="bg-green-50 text-green-800 text-xs font-semibold px-3 py-1 rounded-full">
+                    コスト削減
+                  </span>
+                </div>
+                <h3 className="section-heading text-lg text-gray-900 mb-4">
+                  作業用手袋のコスト削減と品質維持
+                </h3>
+                <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm">
+                  <p className="text-gray-400 mb-1">依頼内容</p>
+                  <p className="text-gray-700">
+                    「現在使っているC社の作業用手袋のコストを下げたい。ただし品質は維持したい」
+                  </p>
+                </div>
+                <div className="text-sm text-gray-600">
+                  <p className="font-semibold text-green-700 mb-1">解決策</p>
+                  <p>
+                    同等スペックのD社製品を提案。サンプルテストを経て採用決定。年間コスト35%削減に成功。
+                  </p>
+                </div>
               </div>
-              <h3 className="section-heading text-lg text-gray-900 mb-4">
-                作業用手袋のコスト削減と品質維持
-              </h3>
-              <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm">
-                <p className="text-gray-400 mb-1">依頼内容</p>
-                <p className="text-gray-700">「現在使っているC社の作業用手袋のコストを下げたい。ただし品質は維持したい」</p>
-              </div>
-              <div className="text-sm text-gray-600">
-                <p className="font-semibold text-green-700 mb-1">解決策</p>
-                <p>同等スペックのD社製品を提案。サンプルテストを経て採用決定。年間コスト35%削減に成功。</p>
-              </div>
-            </div>
+            </Reveal>
 
             {/* Case 3 */}
-            <div className="bg-white rounded-2xl p-8 shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-100">
-              <div className="flex items-center gap-2 mb-4">
-                <span className="bg-teal-50 text-teal-800 text-xs font-semibold px-3 py-1 rounded-full">制御機器</span>
-                <span className="bg-red-50 text-red-800 text-xs font-semibold px-3 py-1 rounded-full">緊急対応</span>
+            <Reveal variant="fade-up" delay={240} className="h-full">
+              <div className="group bg-white rounded-2xl p-8 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 border border-gray-100 h-full">
+                <div className="flex items-center gap-2 mb-4">
+                  <span className="bg-teal-50 text-teal-800 text-xs font-semibold px-3 py-1 rounded-full">
+                    制御機器
+                  </span>
+                  <span className="bg-red-50 text-red-800 text-xs font-semibold px-3 py-1 rounded-full">
+                    緊急対応
+                  </span>
+                </div>
+                <h3 className="section-heading text-lg text-gray-900 mb-4">
+                  ライン停止！至急センサーを手配
+                </h3>
+                <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm">
+                  <p className="text-gray-400 mb-1">依頼内容</p>
+                  <p className="text-gray-700">
+                    「生産ラインのセンサーが故障。型番が読めない。製造ラインが止まっているので至急何とかしてほしい」
+                  </p>
+                </div>
+                <div className="text-sm text-gray-600">
+                  <p className="font-semibold text-green-700 mb-1">解決策</p>
+                  <p>
+                    写真から形状・端子を分析し該当品を特定。在庫品を即日特急便で手配し、ライン復旧まで12時間。
+                  </p>
+                </div>
               </div>
-              <h3 className="section-heading text-lg text-gray-900 mb-4">
-                ライン停止！至急センサーを手配
-              </h3>
-              <div className="bg-gray-50 rounded-lg p-4 mb-4 text-sm">
-                <p className="text-gray-400 mb-1">依頼内容</p>
-                <p className="text-gray-700">「生産ラインのセンサーが故障。型番が読めない。製造ラインが止まっているので至急何とかしてほしい」</p>
-              </div>
-              <div className="text-sm text-gray-600">
-                <p className="font-semibold text-green-700 mb-1">解決策</p>
-                <p>写真から形状・端子を分析し該当品を特定。在庫品を即日特急便で手配し、ライン復旧まで12時間。</p>
-              </div>
-            </div>
+            </Reveal>
           </div>
         </div>
       </section>
@@ -399,35 +543,48 @@ export default function Home() {
       <section className="relative bg-blue-950 py-20 md:py-24 overflow-hidden">
         {/* Subtle decorative gradient */}
         <div
-          className="absolute inset-0 bg-gradient-to-br from-blue-900/40 via-transparent to-blue-800/30"
+          className="absolute inset-0 bg-gradient-to-br from-blue-900/40 via-transparent to-blue-800/30 mesh-glow"
+          aria-hidden="true"
+        />
+        {/* Floating decorative blobs */}
+        <div
+          className="absolute -top-16 -left-16 w-72 h-72 rounded-full bg-blue-500/10 blur-3xl animate-float-slow"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute -bottom-20 -right-10 w-80 h-80 rounded-full bg-sky-400/10 blur-3xl animate-float"
           aria-hidden="true"
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <p className="eyebrow text-blue-300 mb-5">CONTACT</p>
-          <h2 className="section-heading text-3xl md:text-4xl text-white mb-6">
-            まずはお気軽にご相談ください
-          </h2>
-          <div className="accent-rule mx-auto mb-6" />
-          <p className="text-blue-200/90 mb-10 max-w-2xl mx-auto leading-relaxed">
+          <Reveal variant="fade-up">
+            <p className="eyebrow text-blue-300 mb-5">CONTACT</p>
+            <h2 className="section-heading text-3xl md:text-4xl text-white mb-6">
+              まずはお気軽にご相談ください
+            </h2>
+            <div className="accent-rule mx-auto mb-6" />
+            <p className="text-blue-200/90 mb-10 max-w-2xl mx-auto leading-relaxed">
               アイテム1点からのご依頼も承ります。情報が少なくても構いません。
               経験豊富なスタッフが最適なソリューションをご提案いたします。
               <br />
-              <span className="text-blue-300/80 text-base">愛媛県内のお客様からのお問い合わせを歓迎いたします。</span>
-          </p>
-          <div className="flex flex-wrap justify-center gap-4">
-            <Link
-              href="/inquiry"
-              className="inline-block bg-white text-blue-900 px-10 py-4 rounded-lg font-semibold hover:bg-blue-50 transition-all duration-200 shadow-xl hover:shadow-2xl hover:-translate-y-0.5"
-            >
-              アイテムを依頼する
-            </Link>
-            <Link
-              href="/company"
-              className="inline-block border-2 border-white/30 text-white px-10 py-4 rounded-lg font-semibold hover:bg-white/10 hover:border-white/50 transition-all duration-200"
-            >
-              会社概要を見る
-            </Link>
-          </div>
+              <span className="text-blue-300/80 text-base">
+                愛媛県内のお客様からのお問い合わせを歓迎いたします。
+              </span>
+            </p>
+            <div className="flex flex-wrap justify-center gap-4">
+              <Link
+                href="/inquiry"
+                className="btn-sheen inline-block bg-white text-blue-900 px-10 py-4 rounded-lg font-semibold hover:bg-blue-50 transition-all duration-200 shadow-xl hover:shadow-2xl hover:-translate-y-0.5"
+              >
+                アイテムを依頼する
+              </Link>
+              <Link
+                href="/company"
+                className="inline-block border-2 border-white/30 text-white px-10 py-4 rounded-lg font-semibold hover:bg-white/10 hover:border-white/50 transition-all duration-200"
+              >
+                会社概要を見る
+              </Link>
+            </div>
+          </Reveal>
         </div>
       </section>
     </>

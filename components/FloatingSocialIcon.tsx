@@ -43,11 +43,11 @@ export default function FloatingSocialIcon() {
     >
       {/* Always-visible clickable tab tip (6px colored strip) */}
       <div
-        className="absolute left-0 top-0 w-3 h-12 cursor-pointer z-10"
+        className="absolute left-0 top-0 w-3 h-12 cursor-pointer z-10 group"
         onClick={handleToggle}
         aria-hidden="true"
       >
-        <div className="w-[6px] h-full bg-gradient-to-b from-pink-500 to-purple-600 rounded-r-sm" />
+        <div className="w-[6px] h-full bg-gradient-to-b from-pink-500 to-purple-600 rounded-r-sm transition-all duration-300 group-hover:h-14" />
       </div>
 
       {/* Sliding icon container */}
