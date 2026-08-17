@@ -7,6 +7,9 @@ const VISION_API_URL =
   "https://api.nano-gpt.com/v1/chat/completions";
 const VISION_API_KEY =
   process.env.AI_VISION_API_KEY || process.env.AI_API_KEY || "";
+// NOTE: this MUST be a multimodal (vision) model. A text-only model such as
+// "xiaomi/mimo-v2.5-pro-crof" makes the upstream API return HTTP 400
+// "image_input_not_supported" whenever a customer uploads an image.
 const VISION_MODEL =
   process.env.AI_VISION_MODEL || "xiaomi/mimo-v2.5:thinking";
 
