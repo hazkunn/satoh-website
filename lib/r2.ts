@@ -154,3 +154,15 @@ export async function deleteFromR2(key: string) {
   });
   return client.send(command);
 }
+/**
+ * Presigned download URL that makes the browser save the object under `filename`
+ * (keys are ASCII-safe, so the original Japanese name is restored here).
+ */
+export async function getPresignedDownloadUrlAs(key: string, filename: string, inline = false, expiresIn = 600) {
+  const command = new GetObjectCommand({
+    Bucket: R2_BUCKET_NAME,
+    Key: key,
+    ResponseContentDisposition: `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(filename)}`,
+  });
+  return getSignedUrl(getR2Client(), command, { expiresIn });
+}

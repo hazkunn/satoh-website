@@ -1,176 +1,404 @@
 "use client";
 
-import { Suspense, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { files as seedFiles, folders, memberById, reports as seed, type FileItem, type Report } from "@/lib/portal/data";
+// 報告書・ファイル (VS Navi) as a folder tree:
+//   ファイル ─ 日報 ─ <社員> ─ 日報・週報・出張報告・訪問報告
+//          └ 会議議事録 / 売上まとめ / メーカーカタログ / … (shared files, + 新規フォルダ)
+// URL: ?path=日報 | ?path=日報/m8 | ?path=<folder>   (?new=1 opens my 日報 with the form)
+
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { memberById, members } from "@/lib/portal/data";
 import { Avatar, FileBadge, Icon } from "@/components/portal/ui";
 import { useMe } from "@/components/portal/me";
+import { todayJst } from "@/lib/kessai/types";
+import { fmtSize, KINDS, kindStyle, NIPPOU, SERVER_UPLOAD_MAX, type Bunsho, type BunshoDoc, type Kind, type Nippou } from "@/lib/bunsho/types";
 
 export default function ReportsPage() {
-  return (
-    <Suspense>
-      <Reports />
-    </Suspense>
-  );
+  return <Suspense><Explorer /></Suspense>;
 }
 
-const KINDS: Report["kind"][] = ["日報", "週報", "出張報告", "訪問報告"];
-const kindStyle: Record<Report["kind"], string> = {
-  日報: "bg-blue-100 text-blue-800",
-  週報: "bg-violet-100 text-violet-800",
-  出張報告: "bg-sky-100 text-sky-800",
-  訪問報告: "bg-amber-100 text-amber-900",
-};
+const WD = ["日", "月", "火", "水", "木", "金", "土"];
+const dayLabel = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}（${WD[new Date(`${d}T00:00:00Z`).getUTCDay()]}）`;
+const jst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+const ymd = (iso: string) => jst(iso).slice(0, 10);
+const unreadFor = (r: Nippou, meId: string) => r.author !== meId && !r.readBy.includes(meId);
 
-function Reports() {
+async function api<T = unknown>(payload: object): Promise<T> {
+  const r = await fetch("/api/portal/bunsho", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d as T;
+}
+
+function Explorer() {
   const params = useSearchParams();
+  const router = useRouter();
   const me = useMe();
-  const [tab, setTab] = useState<"reports" | "files">("reports");
-  const [list, setList] = useState<Report[]>(seed);
-  const [writing, setWriting] = useState(params.get("new") === "1");
-  const [kind, setKind] = useState<Report["kind"] | "すべて">("すべて");
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ kind: "日報" as Report["kind"], title: "", body: "" });
+  const wantNew = params.get("new") === "1";
+  const path = wantNew ? `${NIPPOU}/${me.id}` : params.get("path") || "";
+  const [top, sub] = path.split("/");
+  const [doc, setDoc] = useState<BunshoDoc | null>(null);
+  const [err, setErr] = useState("");
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((t) => t + 1), []);
 
-  const [fileList, setFileList] = useState<FileItem[]>(seedFiles);
-  const [folder, setFolder] = useState<string>("すべて");
+  useEffect(() => {
+    fetch("/api/portal/bunsho", { cache: "no-store" })
+      .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); setDoc(d); setErr(""); })
+      .catch((e) => setErr(e.message));
+  }, [tick]);
 
-  const shown = list.filter((r) => kind === "すべて" || r.kind === kind);
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!draft.title.trim()) return;
-    setList((l) => [{ id: `n${Date.now()}`, author: me.id, date: "今日", ...draft, comments: 0, read: true }, ...l]);
-    setDraft({ kind: "日報", title: "", body: "" });
-    setWriting(false);
-  }
+  const go = (p: string) => router.push(p ? `/portal/reports?path=${encodeURIComponent(p)}` : "/portal/reports");
+  const crumbs: [string, string][] = [["ファイル", ""]];
+  if (top) crumbs.push([top, top]);
+  if (top === NIPPOU && sub) crumbs.push([memberById(sub)?.name || sub, path]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold tracking-[0.2em] text-muted">VS NAVI</p>
-          <h1 className="text-2xl font-black">報告書・ファイル</h1>
-        </div>
-        <div className="flex gap-1 rounded-full border border-line bg-white p-1">
-          {([["reports", "報告書", "doc"], ["files", "ファイル", "folder"]] as const).map(([k, l, i]) => (
-            <button key={k} onClick={() => setTab(k)} className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-bold transition ${tab === k ? "bg-ai text-white" : "text-muted hover:text-ink"}`}>
-              <Icon name={i} className="h-4 w-4" />{l}
-            </button>
+      <div>
+        <p className="text-xs font-bold tracking-[0.2em] text-muted">VS NAVI</p>
+        <h1 className="text-2xl font-black">報告書・ファイル</h1>
+        <nav className="mt-2 flex flex-wrap items-center gap-1 text-sm">
+          {crumbs.map(([label, p], i) => (
+            <span key={p || "root"} className="flex items-center gap-1">
+              {i > 0 && <span className="text-muted">›</span>}
+              {i === crumbs.length - 1
+                ? <span className="inline-flex items-center gap-1 font-bold">{i === 0 && <Icon name="folder" className="h-4 w-4" />}{label}</span>
+                : <button onClick={() => go(p)} className="inline-flex items-center gap-1 text-ai hover:underline">{i === 0 && <Icon name="folder" className="h-4 w-4" />}{label}</button>}
+            </span>
           ))}
-        </div>
+        </nav>
       </div>
 
-      {tab === "reports" ? (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            {(["すべて", ...KINDS] as const).map((k) => (
-              <button key={k} onClick={() => setKind(k)} className={`rounded-full border px-3.5 py-1.5 text-xs font-bold ${kind === k ? "border-ai bg-ai text-white" : "border-line bg-white text-muted hover:border-ai"}`}>{k}</button>
-            ))}
-            {!writing && (
-              <button onClick={() => setWriting(true)} className="ml-auto inline-flex items-center gap-2 rounded-full bg-kohaku px-5 py-2 text-sm font-bold text-white hover:bg-kohaku-dark">
-                <Icon name="plus" className="h-4 w-4" />報告書を書く
-              </button>
-            )}
-          </div>
+      {err ? <p className="rounded-2xl border border-line bg-white py-10 text-center text-sm text-kohaku">{err}</p>
+        : !doc ? <p className="rounded-2xl border border-line bg-white py-10 text-center text-sm text-muted">読み込み中…</p>
+        : !top ? <Root doc={doc} meId={me.id} go={go} reload={reload} />
+        : top === NIPPOU && !sub ? <NippouRoot doc={doc} meId={me.id} go={go} />
+        : top === NIPPOU ? <PersonFolder key={sub} doc={doc} memberId={sub} startWriting={wantNew} reload={reload} />
+        : doc.folders.includes(top) ? <FileFolder key={top} doc={doc} folder={top} reload={reload} go={go} />
+        : <p className="rounded-2xl border border-line bg-white py-10 text-center text-sm text-muted">フォルダが見つかりません</p>}
+    </div>
+  );
+}
 
-          {writing && (
-            <form onSubmit={submit} className="rounded-2xl border-2 border-ai/30 bg-white p-5 shadow-lg">
-              <div className="flex flex-wrap items-center gap-2">
-                <Avatar member={me} />
-                <span className="text-sm font-bold">{me.name}</span>
-                <span className="text-xs text-muted">の報告書</span>
-                <div className="ml-auto flex gap-1.5">
-                  {KINDS.map((k) => (
-                    <button type="button" key={k} onClick={() => setDraft({ ...draft, kind: k })} className={`rounded-full px-3 py-1 text-xs font-bold ${draft.kind === k ? kindStyle[k] : "bg-steel text-muted"}`}>{k}</button>
-                  ))}
+/* ------------------------------------------------------------ root: 日報 + shared folders */
+function Root({ doc, meId, go, reload }: { doc: BunshoDoc; meId: string; go: (p: string) => void; reload: () => void }) {
+  const unread = doc.reports.filter((r) => unreadFor(r, meId)).length;
+  const today = todayJst();
+  const todayCount = new Set(doc.reports.filter((r) => r.date === today && r.kind === "日報").map((r) => r.author)).size;
+  const [busy, setBusy] = useState(false);
+
+  async function newFolder() {
+    const name = window.prompt("新しいフォルダ名");
+    if (!name?.trim()) return;
+    setBusy(true);
+    try { await api({ action: "folder", name }); reload(); } catch (e) { alert((e as Error).message); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="space-y-6">
+      <button onClick={() => go(NIPPOU)} className="flex w-full items-center gap-5 rounded-2xl border-2 border-ai/30 bg-white p-5 text-left transition hover:border-ai hover:shadow-md">
+        <span className="grid h-14 w-14 place-items-center rounded-xl bg-blue-50 text-ai"><Icon name="folder" className="h-8 w-8" /></span>
+        <div className="flex-1">
+          <p className="text-lg font-black">日報</p>
+          <p className="text-sm text-muted">社員ごとのフォルダ（{members.length}名）・日報／週報／出張報告／訪問報告</p>
+        </div>
+        <div className="text-right text-sm">
+          <p>本日の日報 <b className="font-num">{todayCount}</b>/{members.length}</p>
+          {unread > 0 && <p className="mt-1 inline-block rounded-full bg-kohaku px-2.5 py-0.5 text-xs font-bold text-white">未読 {unread}</p>}
+        </div>
+      </button>
+
+      <div>
+        <p className="mb-2 text-xs font-bold text-muted">共有フォルダ</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {doc.folders.map((f) => {
+            const list = doc.files.filter((x) => x.folder === f);
+            const last = list.reduce((m, x) => (x.at > m ? x.at : m), "");
+            return (
+              <button key={f} onClick={() => go(f)} className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4 text-left transition hover:border-ai hover:shadow-sm">
+                <Icon name="folder" className="h-8 w-8 shrink-0 text-amber-500" />
+                <div className="min-w-0">
+                  <p className="truncate font-bold">{f}</p>
+                  <p className="font-num text-[11px] text-muted">{list.length}件{last && `・${ymd(last).slice(5).replace("-", "/")} 更新`}</p>
                 </div>
-              </div>
-              <input autoFocus value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="タイトル（例: 海外案件 見積送付）"
-                className="mt-4 w-full border-b border-line pb-2 text-lg font-bold outline-none focus:border-ai" />
-              <textarea value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} rows={6}
-                placeholder={"■ 本日の業務\n■ 成果・進捗\n■ 課題・明日の予定"} className="mt-3 w-full resize-none text-sm leading-relaxed outline-none" />
-              <div className="flex justify-end gap-2 border-t border-line pt-3">
-                <button type="button" onClick={() => setWriting(false)} className="rounded-full px-4 py-2 text-sm text-muted hover:bg-steel">キャンセル</button>
-                <button disabled={!draft.title.trim()} className="rounded-full bg-ai px-5 py-2 text-sm font-bold text-white hover:bg-ai-deep disabled:opacity-50">提出する</button>
-              </div>
-            </form>
-          )}
+              </button>
+            );
+          })}
+          <button disabled={busy} onClick={newFolder} className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line p-4 text-sm font-bold text-muted hover:border-ai hover:text-ai disabled:opacity-50">
+            <Icon name="plus" className="h-4 w-4" />新規フォルダ
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
+/* ------------------------------------------------------------ 日報: one folder per employee */
+function NippouRoot({ doc, meId, go }: { doc: BunshoDoc; meId: string; go: (p: string) => void }) {
+  const today = todayJst();
+  const depts = [...new Set(members.map((m) => m.dept))];
+  const done = members.filter((m) => doc.reports.some((r) => r.author === m.id && r.date === today && r.kind === "日報")).length;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted">本日（{dayLabel(today)}）の日報：<b className="text-ink">{done}</b> / {members.length}名</p>
+        <Link href="/portal/reports?new=1" className="inline-flex items-center gap-2 rounded-full bg-kohaku px-5 py-2 text-sm font-bold text-white hover:bg-kohaku-dark"><Icon name="plus" className="h-4 w-4" />日報を書く</Link>
+      </div>
+      {depts.map((d) => (
+        <div key={d}>
+          <p className="mb-2 text-xs font-bold text-muted">{d}</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {members.filter((m) => m.dept === d).map((m) => {
+              const mine = doc.reports.filter((r) => r.author === m.id);
+              const last = mine.reduce((x, r) => (r.date > x ? r.date : x), "");
+              const unread = mine.filter((r) => unreadFor(r, meId)).length;
+              const wroteToday = mine.some((r) => r.date === today && r.kind === "日報");
+              return (
+                <button key={m.id} onClick={() => go(`${NIPPOU}/${m.id}`)} className={`flex items-center gap-3 rounded-2xl border bg-white p-4 text-left transition hover:border-ai hover:shadow-sm ${m.id === meId ? "border-ai/40" : "border-line"}`}>
+                  <span className="relative shrink-0">
+                    <Icon name="folder" className="h-10 w-10 text-amber-400" />
+                    <span className="absolute -bottom-1 -right-1"><Avatar member={m} size="h-6 w-6" /></span>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-bold">{m.name}{m.id === meId && <span className="ml-1.5 text-[10px] font-bold text-ai">（自分）</span>}</p>
+                    <p className="font-num text-[11px] text-muted">{mine.length}件{last && `・最新 ${last.slice(5).replace("-", "/")}`}</p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    {unread > 0 && <span className="rounded-full bg-kohaku px-2 py-0.5 text-[10px] font-bold text-white">未読 {unread}</span>}
+                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${wroteToday ? "bg-emerald-50 text-emerald-700" : "bg-steel text-muted"}`}>{wroteToday ? "本日提出" : "本日未提出"}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ one employee's folder */
+function PersonFolder({ doc, memberId, startWriting, reload }: { doc: BunshoDoc; memberId: string; startWriting: boolean; reload: () => void }) {
+  const me = useMe();
+  const owner = memberById(memberId);
+  const isMe = memberId === me.id;
+  const [kind, setKind] = useState<Kind | "すべて">("すべて");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Partial<Nippou> | null>(isMe && startWriting ? { date: todayJst(), kind: "日報", title: "", body: "" } : null);
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const list = useMemo(() => doc.reports.filter((r) => r.author === memberId && (kind === "すべて" || r.kind === kind))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)), [doc, memberId, kind]);
+  const months = useMemo(() => [...new Set(list.map((r) => r.date.slice(0, 7)))], [list]);
+
+  if (!owner) return <p className="rounded-2xl border border-line bg-white py-10 text-center text-sm text-muted">社員が見つかりません</p>;
+
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true);
+    try { await fn(); reload(); return true; } catch (e) { alert((e as Error).message); return false; } finally { setBusy(false); }
+  }
+  function open(r: Nippou) {
+    const next = openId === r.id ? null : r.id;
+    setOpenId(next); setComment("");
+    if (next && unreadFor(r, me.id)) api({ action: "read", id: r.id }).then(reload).catch(() => undefined);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white p-4">
+        <Avatar member={owner} size="h-11 w-11" />
+        <div className="mr-auto">
+          <p className="text-lg font-black">{owner.name} の報告書</p>
+          <p className="text-xs text-muted">{owner.dept}{owner.role && `・${owner.role}`}</p>
+        </div>
+        {isMe && !editing && (
+          <button onClick={() => setEditing({ date: todayJst(), kind: "日報", title: "", body: "" })} className="inline-flex items-center gap-2 rounded-full bg-kohaku px-5 py-2 text-sm font-bold text-white hover:bg-kohaku-dark"><Icon name="plus" className="h-4 w-4" />日報を書く</button>
+        )}
+      </div>
+
+      {editing && (
+        <form onSubmit={async (e) => { e.preventDefault(); if (await run(() => api({ action: "report", ...editing }))) setEditing(null); }}
+          className="rounded-2xl border-2 border-ai/30 bg-white p-5 shadow-lg">
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="date" value={editing.date || ""} onChange={(e) => setEditing({ ...editing, date: e.target.value })} className="rounded-lg border border-line px-3 py-1.5 font-num text-sm outline-none focus:border-ai" />
+            <div className="ml-auto flex flex-wrap gap-1.5">
+              {KINDS.map((k) => (
+                <button type="button" key={k} onClick={() => setEditing({ ...editing, kind: k })} className={`rounded-full px-3 py-1 text-xs font-bold ${editing.kind === k ? kindStyle[k] : "bg-steel text-muted"}`}>{k}</button>
+              ))}
+            </div>
+          </div>
+          <input autoFocus value={editing.title || ""} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="タイトル（例: 海外案件 見積送付）"
+            className="mt-4 w-full border-b border-line pb-2 text-lg font-bold outline-none focus:border-ai" />
+          <textarea value={editing.body || ""} onChange={(e) => setEditing({ ...editing, body: e.target.value })} rows={8}
+            placeholder={"■ 本日の業務\n■ 成果・進捗\n■ 課題・明日の予定"} className="mt-3 w-full resize-y text-sm leading-relaxed outline-none" />
+          <div className="flex justify-end gap-2 border-t border-line pt-3">
+            <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 py-2 text-sm text-muted hover:bg-steel">キャンセル</button>
+            <button disabled={busy || !editing.title?.trim()} className="rounded-full bg-ai px-5 py-2 text-sm font-bold text-white hover:bg-ai-deep disabled:opacity-50">{editing.id ? "更新する" : "提出する"}</button>
+          </div>
+        </form>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {(["すべて", ...KINDS] as const).map((k) => (
+          <button key={k} onClick={() => setKind(k)} className={`rounded-full border px-3.5 py-1.5 text-xs font-bold ${kind === k ? "border-ai bg-ai text-white" : "border-line bg-white text-muted hover:border-ai"}`}>
+            {k}<span className="ml-1 font-num opacity-70">{doc.reports.filter((r) => r.author === memberId && (k === "すべて" || r.kind === k)).length}</span>
+          </button>
+        ))}
+      </div>
+
+      {list.length === 0 && <p className="rounded-2xl border border-line bg-white py-10 text-center text-sm text-muted">報告書はまだありません</p>}
+      {months.map((mo) => (
+        <div key={mo}>
+          <p className="mb-2 flex items-center gap-2 text-xs font-bold text-muted"><Icon name="folder" className="h-3.5 w-3.5 text-amber-500" />{mo.slice(0, 4)}年{Number(mo.slice(5))}月</p>
           <ul className="overflow-hidden rounded-2xl border border-line bg-white">
-            {shown.map((r) => {
-              const a = memberById(r.author);
+            {list.filter((r) => r.date.startsWith(mo)).map((r) => {
               const isOpen = openId === r.id;
+              const unread = unreadFor(r, me.id);
               return (
                 <li key={r.id} className="border-b border-line last:border-0">
-                  <button onClick={() => { setOpenId(isOpen ? null : r.id); setList((l) => l.map((x) => (x.id === r.id ? { ...x, read: true } : x))); }}
-                    className="flex w-full items-start gap-4 px-5 py-4 text-left transition hover:bg-steel/60">
-                    <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${r.read ? "bg-transparent" : "bg-kohaku"}`} />
-                    <Avatar member={a} size="h-10 w-10" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${kindStyle[r.kind]}`}>{r.kind}</span>
-                        <span className="font-bold text-ink">{a.name}</span>
-                        <span>{a.dept}</span>
-                        <span className="font-num">{r.date}</span>
-                      </div>
-                      <p className={`mt-1 ${r.read ? "font-medium" : "font-bold"}`}>{r.title}</p>
-                      <p className={`mt-0.5 text-sm text-muted ${isOpen ? "whitespace-pre-wrap" : "line-clamp-1"}`}>{r.body}</p>
-                    </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted"><Icon name="comment" className="h-4 w-4" />{r.comments}</span>
+                  <button onClick={() => open(r)} className="flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-steel/60">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${unread ? "bg-kohaku" : "bg-transparent"}`} />
+                    <span className="w-20 shrink-0 font-num text-sm">{dayLabel(r.date)}</span>
+                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${kindStyle[r.kind]}`}>{r.kind}</span>
+                    <span className={`min-w-0 flex-1 truncate ${unread ? "font-bold" : "font-medium"}`}>{r.title}</span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted"><Icon name="comment" className="h-4 w-4" />{r.comments.length}</span>
                   </button>
                   {isOpen && (
-                    <div className="flex gap-2 bg-steel/60 px-5 py-3 pl-[4.75rem]">
-                      <input placeholder="コメントを入力…" className="flex-1 rounded-full border border-line bg-white px-4 py-2 text-sm outline-none focus:border-ai" />
-                      <button className="rounded-full bg-ai px-4 text-sm font-bold text-white">送信</button>
+                    <div className="space-y-3 bg-steel/40 px-5 py-4 sm:pl-[8.5rem]">
+                      <p className="whitespace-pre-wrap text-sm leading-relaxed">{r.body || <span className="text-muted">（本文なし）</span>}</p>
+                      <p className="text-[11px] text-muted">提出 {jst(r.createdAt)}{r.updatedAt && `・更新 ${jst(r.updatedAt)}`}・既読 {r.readBy.length}名</p>
+                      {r.comments.length > 0 && (
+                        <ul className="space-y-2">
+                          {r.comments.map((c, i) => {
+                            const m = memberById(c.by);
+                            return (
+                              <li key={i} className="flex gap-2 text-sm">
+                                {m && <Avatar member={m} size="h-6 w-6" />}
+                                <div className="rounded-xl bg-white px-3 py-1.5"><b className="text-xs">{c.name}</b><span className="ml-2 font-num text-[10px] text-muted">{jst(c.at).slice(5)}</span><p className="whitespace-pre-wrap">{c.text}</p></div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); if (comment.trim() && await run(() => api({ action: "comment", id: r.id, text: comment }))) setComment(""); }}>
+                        <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="コメントを入力…" className="flex-1 rounded-full border border-line bg-white px-4 py-2 text-sm outline-none focus:border-ai" />
+                        <button disabled={busy || !comment.trim()} className="rounded-full bg-ai px-4 text-sm font-bold text-white disabled:opacity-50">送信</button>
+                      </form>
+                      {r.author === me.id && (
+                        <div className="flex gap-2">
+                          <button onClick={() => { setEditing(r); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-bold hover:border-ai">編集</button>
+                          <button onClick={() => { if (window.confirm(`「${r.title}」を削除しますか？`)) run(() => api({ action: "delete-report", id: r.id })); }} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-bold text-red-700 hover:border-red-400"><Icon name="trash" className="h-3.5 w-3.5" />削除</button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </li>
               );
             })}
           </ul>
-        </>
-      ) : (
-        <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-          <nav className="space-y-1 rounded-2xl border border-line bg-white p-3">
-            {(["すべて", ...folders] as const).map((f) => (
-              <button key={f} onClick={() => setFolder(f)} className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${folder === f ? "bg-blue-50 font-bold text-ai" : "hover:bg-steel"}`}>
-                <Icon name="folder" className={`h-4 w-4 ${folder === f ? "text-ai" : "text-amber-500"}`} />
-                <span className="flex-1 text-left">{f}</span>
-                <span className="font-num text-xs text-muted">{f === "すべて" ? fileList.length : fileList.filter((x) => x.folder === f).length}</span>
-              </button>
-            ))}
-          </nav>
-          <div className="space-y-4">
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-white py-8 text-sm text-muted transition hover:border-ai hover:text-ai">
-              <Icon name="upload" className="h-7 w-7" />
-              ここにファイルをドロップ、またはクリックしてアップロード{folder !== "すべて" && `（${folder}）`}
-              <input type="file" multiple className="hidden" onChange={(e) => {
-                const fs = Array.from(e.target.files || []);
-                setFileList((l) => [...fs.map((f) => ({ name: f.name, folder: folder === "すべて" ? "営業資料" : folder, size: `${Math.max(1, Math.round(f.size / 1024))}KB`, by: me.id, date: "今日" })), ...l]);
-              }} />
-            </label>
-            <div className="overflow-hidden rounded-2xl border border-line bg-white">
-              <table className="w-full text-sm">
-                <thead className="border-b border-line bg-steel/60 text-left text-[11px] text-muted">
-                  <tr><th className="px-5 py-2.5 font-bold">ファイル名</th><th className="font-bold">フォルダ</th><th className="font-bold">更新者</th><th className="font-bold">更新日</th><th className="px-5 text-right font-bold">サイズ</th></tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {fileList.filter((f) => folder === "すべて" || f.folder === folder).map((f, i) => (
-                    <tr key={i} className="hover:bg-steel/60">
-                      <td className="px-5 py-2.5"><div className="flex items-center gap-3"><FileBadge name={f.name} /><span className="font-medium">{f.name}</span></div></td>
-                      <td className="text-xs text-muted">{f.folder}</td>
-                      <td className="text-xs">{memberById(f.by).name}</td>
-                      <td className="font-num text-xs text-muted">{f.date}</td>
-                      <td className="px-5 text-right font-num text-xs text-muted">{f.size}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
         </div>
-      )}
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ shared file folder */
+async function uploadOne(file: File, folder: string) {
+  let key: string;
+  if (file.size <= SERVER_UPLOAD_MAX) {
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await fetch("/api/portal/bunsho/upload", { method: "POST", body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    key = d.key;
+  } else {
+    const r = await fetch("/api/portal/bunsho/upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: file.name, type: file.type, size: file.size }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    const put = await fetch(d.url, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file }).catch(() => null);
+    if (!put?.ok) throw new Error(`${file.name}：4MBを超えるファイルは R2 の CORS 設定が必要です（管理者に連絡）`);
+    key = d.key;
+  }
+  await api({ action: "file", folder, name: file.name, size: file.size, type: file.type, key });
+}
+
+function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: string; reload: () => void; go: (p: string) => void }) {
+  const me = useMe();
+  const [busy, setBusy] = useState("");
+  const [q, setQ] = useState("");
+  const [drag, setDrag] = useState(false);
+  const all = doc.files.filter((f) => f.folder === folder);
+  const list = all.filter((f) => !q || f.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.at.localeCompare(a.at));
+
+  async function upload(fs: File[]) {
+    if (!fs.length || busy) return;
+    const errors: string[] = [];
+    for (const [i, f] of fs.entries()) {
+      setBusy(`アップロード中… ${i + 1}/${fs.length}`);
+      try { await uploadOne(f, folder); } catch (e) { errors.push((e as Error).message); }
+    }
+    setBusy(""); reload();
+    if (errors.length) alert(errors.join("\n"));
+  }
+  async function del(f: Bunsho) {
+    if (!window.confirm(`「${f.name}」を削除しますか？（元に戻せません）`)) return;
+    try { await api({ action: "delete-file", id: f.id }); reload(); } catch (e) { alert((e as Error).message); }
+  }
+  async function delFolder() {
+    if (!window.confirm(`フォルダ「${folder}」を削除しますか？`)) return;
+    try { await api({ action: "delete-folder", name: folder }); go(""); reload(); } catch (e) { alert((e as Error).message); }
+  }
+
+  return (
+    <div className="space-y-4">
+      <label onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); upload(Array.from(e.dataTransfer.files)); }}
+        className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed bg-white py-8 text-sm transition ${drag ? "border-ai text-ai" : "border-line text-muted hover:border-ai hover:text-ai"}`}>
+        <Icon name="upload" className="h-7 w-7" />
+        {busy || <>ここにファイルをドロップ、またはクリックして「{folder}」にアップロード</>}
+        <input type="file" multiple className="hidden" disabled={!!busy} onChange={(e) => { upload(Array.from(e.target.files || [])); e.target.value = ""; }} />
+      </label>
+
+      <div className="flex items-center gap-3">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ファイル名で検索" className="w-64 rounded-full border border-line bg-white px-4 py-2 text-sm outline-none focus:border-ai" />
+        <span className="font-num text-xs text-muted">{all.length}件</span>
+        {all.length === 0 && <button onClick={delFolder} className="ml-auto inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:border-red-400"><Icon name="trash" className="h-3.5 w-3.5" />フォルダを削除</button>}
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+        <table className="w-full text-sm">
+          <thead className="border-b border-line bg-steel/60 text-left text-[11px] text-muted">
+            <tr><th className="px-5 py-2.5 font-bold">ファイル名</th><th className="font-bold">更新者</th><th className="font-bold">更新日</th><th className="text-right font-bold">サイズ</th><th className="px-5" /></tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {list.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-muted">{all.length ? "該当するファイルはありません" : "ファイルはまだありません"}</td></tr>}
+            {list.map((f) => (
+              <tr key={f.id} className="hover:bg-steel/60">
+                <td className="px-5 py-2.5">
+                  <div className="flex items-center gap-3">
+                    <FileBadge name={f.name} />
+                    {f.key ? <a href={`/api/portal/bunsho/file?id=${f.id}&view=1`} target="_blank" rel="noreferrer" className="font-medium hover:text-ai hover:underline">{f.name}</a> : <span className="font-medium">{f.name}</span>}
+                    {!f.key && <span className="rounded bg-steel px-1.5 text-[10px] text-muted">デモ</span>}
+                  </div>
+                </td>
+                <td className="text-xs">{f.byName}</td>
+                <td className="font-num text-xs text-muted">{ymd(f.at).replaceAll("-", "/")}</td>
+                <td className="text-right font-num text-xs text-muted">{fmtSize(f.size)}</td>
+                <td className="px-5 text-right">
+                  <div className="inline-flex gap-1">
+                    {f.key && <a href={`/api/portal/bunsho/file?id=${f.id}`} title="ダウンロード" className="rounded-full p-1.5 text-muted hover:bg-steel hover:text-ai"><Icon name="upload" className="h-4 w-4 rotate-180" /></a>}
+                    {f.by === me.id && <button onClick={() => del(f)} title="削除" className="rounded-full p-1.5 text-muted hover:bg-red-50 hover:text-red-700"><Icon name="trash" className="h-4 w-4" /></button>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

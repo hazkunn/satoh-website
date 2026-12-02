@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getSession } from "@/lib/portal/session";
 import {
-  DOW, eventStyle, events, memberById, members, posts, products, reports, statusStyle, tagStyle, todayJST, yen, margin,
+  DOW, eventStyle, events, memberById, members, posts, products, statusStyle, tagStyle, todayJST, yen, margin,
 } from "@/lib/portal/data";
 import { Avatar, Card, FileBadge, Icon } from "@/components/portal/ui";
+import { readDoc } from "@/lib/bunsho/store";
+import { NIPPOU } from "@/lib/bunsho/types";
 
 export default async function PortalHome() {
   const session = await getSession();
@@ -16,7 +18,7 @@ export default async function PortalHome() {
     .flatMap((p) => p.sales.map((s) => ({ ...s, p })))
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
-  const unread = reports.filter((r) => !r.read);
+  const unread = (await readDoc().catch(() => null))?.reports.filter((r) => r.author !== me.id && !r.readBy.includes(me.id)) ?? [];
   const counts = members.reduce<Record<string, number>>((a, m) => ((a[m.status] = (a[m.status] || 0) + 1), a), {});
 
   return (
@@ -163,20 +165,22 @@ export default async function PortalHome() {
       </div>
 
       {/* reports */}
-      <Card title="未読の報告書（VS Navi）" icon="doc" action={<Link href="/portal/reports" className="text-xs text-blue-600 hover:underline">報告書一覧 →</Link>}>
+      <Card title="未読の報告書（VS Navi）" icon="doc" action={<Link href={`/portal/reports?path=${encodeURIComponent(NIPPOU)}`} className="text-xs text-blue-600 hover:underline">日報フォルダ →</Link>}>
         <ul className="grid gap-px bg-line sm:grid-cols-3">
-          {unread.map((r) => {
+          {unread.slice(0, 6).map((r) => {
             const a = memberById(r.author);
             return (
-              <li key={r.id} className="bg-white px-5 py-4">
+              <li key={r.id} className="bg-white">
+                <Link href={`/portal/reports?path=${encodeURIComponent(`${NIPPOU}/${r.author}`)}`} className="block h-full px-5 py-4 hover:bg-steel/60">
                 <div className="flex items-center gap-2 text-xs text-muted">
                   <FileBadge name="x.doc" />
                   <span className="rounded bg-blue-50 px-1.5 py-0.5 font-bold text-blue-800">{r.kind}</span>
-                  <span>{r.date}</span>
+                  <span>{r.date.slice(5).replace("-", "/")}</span>
                 </div>
                 <p className="mt-2 font-bold">{r.title}</p>
                 <p className="mt-0.5 line-clamp-2 text-sm text-muted">{r.body}</p>
-                <p className="mt-2 text-xs text-muted">{a.name}</p>
+                <p className="mt-2 text-xs text-muted">{a?.name ?? r.authorName}</p>
+                </Link>
               </li>
             );
           })}

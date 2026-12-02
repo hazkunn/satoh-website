@@ -127,9 +127,10 @@ function GlobalSearch() {
       .forEach((m) => out.push({ group: "社員", label: m.name, sub: `${m.dept} · ${m.status}`, href: `/portal/schedule?m=${m.id}` }));
     posts.filter((p) => has(p.title, p.body)).slice(0, 3)
       .forEach((p) => out.push({ group: "掲示板", label: p.title, sub: p.date, href: "/portal/board" }));
-    [...reports.map((r) => ({ t: r.title, b: r.body, d: r.date })), ...files.map((f) => ({ t: f.name, b: f.folder, d: f.date }))]
+    const folderOf = (f: string, name: string) => (name.includes("カタログ") ? "メーカーカタログ" : f);
+    [...reports.map((r) => ({ t: r.title, b: r.body, d: r.date, p: `日報/${r.author}` })), ...files.map((f) => ({ t: f.name, b: f.folder, d: f.date, p: folderOf(f.folder, f.name) }))]
       .filter((r) => has(r.t, r.b)).slice(0, 3)
-      .forEach((r) => out.push({ group: "報告書・ファイル", label: r.t, sub: r.d, href: "/portal/reports" }));
+      .forEach((r) => out.push({ group: "報告書・ファイル", label: r.t, sub: r.d, href: `/portal/reports?path=${encodeURIComponent(r.p)}` }));
     return out;
   }, [q]);
 
