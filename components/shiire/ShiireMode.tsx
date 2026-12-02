@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/portal/ui";
 import { CUSTOMERS, SUPPLIERS, lineKey, yen, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
+import { isCustomer, isSupplier, type Tanka, type Torihiki } from "@/lib/master/types";
 
 export type Mode = "shiire" | "hanbai";
 type Me = { id: string; name: string; dept: string };
@@ -30,7 +31,7 @@ const emptyCart = (): Cart => ({ lines: [], draft: emptyDraft() });
 const MODE = {
   shiire: {
     label: "仕入", title: "仕入入庫", sub: "仕入先から入荷した商品を在庫に加えます",
-    api: "/api/portal/shiire", history: "/portal/kikou#shiire",
+    api: "/api/portal/shiire", history: "/portal/kikou?tab=shiire",
     head: "bg-ai-deep", step: "text-ai-deep", btn: "bg-ai-deep hover:bg-ai", accent: "text-emerald-700",
     party: "仕入先", date: "納品日", ref: "納品書番号", price: "仕入単価（税抜）", total: "仕入金額（税抜）",
     after: "入庫後", sign: 1, confirm: "入庫を確定する（在庫に反映）", doneTitle: "入庫が完了しました",
@@ -38,7 +39,7 @@ const MODE = {
   },
   hanbai: {
     label: "販売", title: "販売出荷（受注）", sub: "得意先への注文を登録し、在庫から引き当てます",
-    api: "/api/portal/hanbai", history: "/portal/kikou#hanbai",
+    api: "/api/portal/hanbai", history: "/portal/kikou",
     head: "bg-emerald-800", step: "text-emerald-800", btn: "bg-emerald-700 hover:bg-emerald-800", accent: "text-amber-700",
     party: "得意先", date: "出荷日", ref: "注文番号", price: "販売単価（税抜）", total: "販売金額（税抜）",
     after: "出荷後", sign: -1, confirm: "出荷を確定する（在庫から引当）", doneTitle: "出荷登録が完了しました",
@@ -85,6 +86,24 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
 
   const cfg = MODE[mode];
   const { lines, draft } = carts[mode];
+
+  // 取引先マスタ (for the party list) and the 得意先別単価 of the chosen customer
+  const [tori, setTori] = useState<Torihiki[]>([]);
+  const [tanka, setTanka] = useState<Record<string, number>>({});
+  useEffect(() => {
+    fetch("/api/portal/torihiki", { cache: "no-store" }).then((r) => (r.ok ? r.json() : { items: [] })).then((d) => setTori(d.items || [])).catch(() => {});
+  }, []);
+  const hanbaiParty = carts.hanbai.draft.party.trim();
+  const customerCode = tori.find((t) => isCustomer(t) && t.name === hanbaiParty)?.code;
+  useEffect(() => {
+    if (!customerCode) return;
+    let alive = true;
+    fetch(`/api/portal/tanka?customer=${customerCode}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d: { items: Tanka[] }) => { if (alive) setTanka(Object.fromEntries((d.items || []).filter((t) => t.price).map((t) => [t.model, t.price]))); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [customerCode]);
+  const agreedOf = (m: Mode, model: string) => (m === "hanbai" && customerCode ? tanka[model] : undefined);
 
   useEffect(() => {
     let alive = true;
@@ -139,13 +158,13 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
       const i = c.lines.findIndex((l) => l.slug === item.slug && l.model === item.model);
       const ls = i >= 0
         ? c.lines.map((l, j) => (j === i ? { ...l, qty: l.qty + 1, stock: item.stock } : l))
-        : [...c.lines, { ...item, qty: 1, price: last[lineKey(item.slug, item.model)]?.price ?? 0 }];
+        : [...c.lines, { ...item, qty: 1, price: agreedOf(mode, item.model) ?? last[lineKey(item.slug, item.model)]?.price ?? 0 }];
       return { ...c, lines: ls };
     });
     setStep("edit");
     setToast(`${item.model || item.name} を${MODE[mode].label}カートに追加しました`);
     window.setTimeout(() => setToast(""), 1800);
-  }, [mode, last, updateCart]);
+  }, [mode, last, updateCart, tanka]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const qtyOf = useCallback(
     (slug: string, model: string) => lines.find((l) => l.slug === slug && l.model === model)?.qty ?? 0,
@@ -165,7 +184,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
   const nowOf = (l: CartLine) => live[lineKey(l.slug, l.model)] ?? l.stock;
   const shortLines = mode === "hanbai" ? lines.filter((l) => l.qty > (nowOf(l) ?? 0)) : [];
   const canConfirm = lines.length > 0 && draft.party.trim() && draft.date && lines.every((l) => l.qty > 0) && shortLines.length === 0;
-  const parties = Array.from(new Set([...(mode === "shiire" ? SUPPLIERS : CUSTOMERS), ...history[mode].map((r) => r.party)]));
+  const parties = Array.from(new Set([...tori.filter(mode === "shiire" ? isSupplier : isCustomer).map((t) => t.name), ...(mode === "shiire" ? SUPPLIERS : CUSTOMERS), ...history[mode].map((r) => r.party)]));
   const otherCount = carts[mode === "shiire" ? "hanbai" : "shiire"].lines.reduce((s, l) => s + l.qty, 0);
 
   async function submit() {
@@ -348,6 +367,9 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                                 {after !== undefined && <> → {cfg.after} <b className={`font-num ${after < 0 ? "text-kohaku" : cfg.accent}`}>{after}</b></>}
                               </span>
                               {prev && <span>前回 {yen(prev.price)}（{prev.party}・{prev.date.slice(5).replace("-", "/")}）</span>}
+                              {agreedOf(mode, l.model) !== undefined && (agreedOf(mode, l.model) === l.price
+                                ? <span className="text-emerald-700">得意先別単価 {yen(agreedOf(mode, l.model)!)}</span>
+                                : <button type="button" onClick={() => setLine(i, { price: agreedOf(mode, l.model) })} className="font-bold text-amber-700 underline">得意先別単価 {yen(agreedOf(mode, l.model)!)} を適用</button>)}
                             </div>
                             {short && <p className="mt-1 text-[11px] font-bold text-kohaku">在庫が足りません（在庫 {now ?? 0} 点）</p>}
                           </li>

@@ -11,8 +11,8 @@ type Row = { id: string; createdAt: string; date: string; party: string; ref?: s
   lines: { slug: string; model: string; name: string; maker: string; qty: number; price: number; before: number; after: number }[] };
 
 const KIND = {
-  shiire: { api: "/api/portal/shiire", title: "仕入履歴（入庫）", lead: "仕入カートから入庫した記録です（在庫が増えます）。", date: "納品日", party: "仕入先", ref: "納品書番号", amount: "仕入金額", search: "伝票・仕入先・型番で検索", newHref: "/inventory?shiire=1", newLabel: "新規仕入", btn: "bg-ai hover:bg-ai-deep", up: "text-emerald-700", none: "まだ入庫記録はありません。「新規仕入」から商品ページで仕入を登録できます。" },
-  hanbai: { api: "/api/portal/hanbai", title: "販売履歴（受注・出荷）", lead: "販売カートから出荷した記録です（在庫が減ります）。", date: "出荷日", party: "得意先", ref: "注文番号", amount: "販売金額", search: "伝票・得意先・型番で検索", newHref: "/inventory?hanbai=1", newLabel: "新規販売", btn: "bg-emerald-700 hover:bg-emerald-800", up: "text-amber-700", none: "まだ出荷記録はありません。「新規販売」から商品ページで得意先の注文を登録できます。" },
+  shiire: { api: "/api/portal/shiire", title: "仕入伝票（入庫）", lead: "仕入カートから入庫した記録です（在庫が増えます）。", date: "納品日", party: "仕入先", ref: "納品書番号", amount: "仕入金額", search: "伝票・仕入先・型番で検索", newHref: "/inventory?shiire=1", newLabel: "新規仕入", btn: "bg-ai hover:bg-ai-deep", up: "text-emerald-700", none: "まだ入庫記録はありません。「新規仕入」から商品ページで仕入を登録できます。" },
+  hanbai: { api: "/api/portal/hanbai", title: "売上伝票（出荷）", lead: "売上カートから出荷した記録です（在庫が減ります）。", date: "出荷日", party: "得意先", ref: "注文番号", amount: "売上金額", search: "伝票・得意先・型番で検索", newHref: "/inventory?hanbai=1", newLabel: "新規売上", btn: "bg-emerald-700 hover:bg-emerald-800", up: "text-amber-700", none: "まだ出荷記録はありません。「新規販売」から商品ページで得意先の注文を登録できます。" },
 } as const;
 
 function toRow(kind: keyof typeof KIND, r: ShiireRecord | HanbaiRecord): Row {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { lastCost, lastPrice, margin, products, yen, type Product } from "@/lib/portal/data";
 import { Icon } from "@/components/portal/ui";
@@ -15,148 +15,44 @@ export default function KikouPage() {
   );
 }
 
-type SortKey = "code" | "stock" | "cost" | "price" | "margin";
-
 function Kikou() {
   const params = useSearchParams();
   const router = useRouter();
   const code = params.get("code");
-  const [q, setQ] = useState("");
-  const [cat, setCat] = useState("すべて");
-  const [onlyAlert, setOnlyAlert] = useState(false);
-  const [sort, setSort] = useState<{ k: SortKey; asc: boolean }>({ k: "code", asc: true });
+  const tab = params.get("tab") === "shiire" ? "shiire" : "hanbai";
   const selected = products.find((p) => p.code === code) || null;
-
-  const cats = ["すべて", ...Array.from(new Set(products.map((p) => p.category)))];
-  const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const val = (p: Product) =>
-      sort.k === "code" ? p.code : sort.k === "stock" ? p.stock : sort.k === "cost" ? lastCost(p) : sort.k === "price" ? lastPrice(p) : margin(p);
-    return products
-      .filter((p) => cat === "すべて" || p.category === cat)
-      .filter((p) => !onlyAlert || p.stock < p.reorder)
-      .filter((p) => !s || [p.code, p.name, p.maker, ...p.purchases.map((x) => x.supplier), ...p.sales.map((x) => x.customer)].some((t) => t.toLowerCase().includes(s)))
-      .sort((a, b) => {
-        const x = val(a), y = val(b);
-        const r = typeof x === "string" ? x.localeCompare(y as string) : (x as number) - (y as number);
-        return sort.asc ? r : -r;
-      });
-  }, [q, cat, onlyAlert, sort]);
-
-  const totalStockValue = products.reduce((s, p) => s + p.stock * lastCost(p), 0);
-  const monthSales = products.flatMap((p) => p.sales).filter((s) => s.date.startsWith("2026-11")).reduce((s, x) => s + x.qty * x.price, 0);
-  const monthBuy = products.flatMap((p) => p.purchases).filter((s) => s.date.startsWith("2026-11")).reduce((s, x) => s + x.qty * x.cost, 0);
-
-  const open = (p: Product | null) => router.replace(p ? `/portal/kikou?code=${encodeURIComponent(p.code)}` : "/portal/kikou", { scroll: false });
-
-  const th = (k: SortKey, children: React.ReactNode, right?: boolean) => (
-    <th key={k} className={`px-3 py-3 font-bold ${right ? "text-right" : "text-left"}`}>
-      <button onClick={() => setSort({ k, asc: sort.k === k ? !sort.asc : true })} className="inline-flex items-center gap-1 hover:text-ink">
-        {children}{sort.k === k && <span>{sort.asc ? "▲" : "▼"}</span>}
-      </button>
-    </th>
-  );
+  const go = (q: string) => router.replace(`/portal/kikou${q}`, { scroll: false });
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-bold tracking-[0.2em] text-muted">機工マスター</p>
-          <h1 className="text-2xl font-black">商品・仕入・販売</h1>
+          <h1 className="text-2xl font-black">売上・仕入</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href="#shiire" className="inline-flex items-center rounded-full border border-line bg-white px-4 py-2.5 text-sm font-bold hover:border-ai">仕入履歴</a>
-          <a href="#hanbai" className="inline-flex items-center rounded-full border border-line bg-white px-4 py-2.5 text-sm font-bold hover:border-ai">販売履歴</a>
+          <Link href="/portal/mitsumori/new" className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-5 py-2.5 text-sm font-bold hover:border-ai">
+            <Icon name="doc" className="h-4 w-4" />新規見積
+          </Link>
+          <Link href="/inventory?hanbai=1" className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
+            <Icon name="plus" className="h-4 w-4" />新規売上（出荷）
+          </Link>
           <Link href="/inventory?shiire=1" className="inline-flex items-center gap-2 rounded-full bg-ai px-5 py-2.5 text-sm font-bold text-white hover:bg-ai-deep">
             <Icon name="plus" className="h-4 w-4" />新規仕入（入庫）
           </Link>
-          <Link href="/inventory?hanbai=1" className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
-            <Icon name="plus" className="h-4 w-4" />新規販売（出荷）
-          </Link>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="登録品目" value={`${products.length}`} unit="品目" />
-        <Stat label="在庫評価額（最終仕入単価）" value={yen(totalStockValue)} />
-        <Stat label="11月 仕入額" value={yen(monthBuy)} />
-        <Stat label="11月 販売額" value={yen(monthSales)} />
+      <div className="flex gap-1 rounded-xl border border-line bg-white p-1">
+        {([["hanbai", "売上"], ["shiire", "仕入"]] as const).map(([k, l]) => (
+          <button key={k} onClick={() => go(k === "shiire" ? "?tab=shiire" : "")}
+            className={`flex-1 rounded-lg py-2.5 text-sm font-bold transition ${tab === k ? (k === "hanbai" ? "bg-emerald-700 text-white" : "bg-ai text-white") : "text-muted hover:bg-steel"}`}>{l}</button>
+        ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white p-3">
-        <div className="relative min-w-64 flex-1">
-          <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="品番・品名・メーカー・仕入先・得意先で検索"
-            className="w-full rounded-lg border border-line bg-steel py-2 pl-9 pr-3 text-sm outline-none focus:border-ai focus:bg-white" />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {cats.map((c) => (
-            <button key={c} onClick={() => setCat(c)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${cat === c ? "bg-ai text-white" : "bg-steel text-muted hover:bg-line"}`}>{c}</button>
-          ))}
-        </div>
-        <label className="inline-flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={onlyAlert} onChange={(e) => setOnlyAlert(e.target.checked)} className="h-4 w-4 accent-kohaku" />
-          発注点割れのみ
-        </label>
-      </div>
+      <ShiireHistory key={tab} id={tab} kind={tab} />
 
-      <div className="overflow-x-auto rounded-2xl border border-line bg-white">
-        <table className="w-full min-w-[980px] text-sm">
-          <thead className="border-b border-line bg-steel/60 text-[11px] tracking-wider text-muted">
-            <tr>
-              {th("code", "品番 / 品名")}
-              <th className="px-3 text-left font-bold">メーカー</th>
-              {th("stock", "在庫", true)}
-              {th("cost", "最終仕入単価", true)}
-              {th("price", "最終売価", true)}
-              {th("margin", "粗利率", true)}
-              <th className="px-3 text-left font-bold">主な仕入先</th>
-              <th className="px-3 text-left font-bold">主な得意先</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {rows.map((p) => {
-              const low = p.stock < p.reorder;
-              const mg = margin(p);
-              return (
-                <tr key={p.code} onClick={() => open(p)} className={`cursor-pointer transition hover:bg-blue-50/60 ${selected?.code === p.code ? "bg-blue-50" : ""}`}>
-                  <td className="px-3 py-3">
-                    <p className="font-mono text-xs font-bold text-blue-700">{p.code}</p>
-                    <p className="text-sm">{p.name}</p>
-                  </td>
-                  <td className="px-3"><span className="rounded bg-steel px-2 py-0.5 text-xs">{p.maker}</span></td>
-                  <td className="px-3 text-right">
-                    <span className={`font-num font-bold ${low ? "text-kohaku" : ""}`}>{p.stock}</span><span className="text-xs text-muted">{p.unit}</span>
-                    {low && <p className="text-[10px] font-bold text-kohaku">発注点 {p.reorder}</p>}
-                  </td>
-                  <td className="px-3 text-right font-num">{yen(lastCost(p))}</td>
-                  <td className="px-3 text-right font-num">{yen(lastPrice(p))}</td>
-                  <td className="px-3 text-right">
-                    <span className={`inline-block min-w-14 rounded-full px-2 py-0.5 text-center font-num text-xs font-bold ${mg >= 30 ? "bg-emerald-100 text-emerald-800" : mg >= 20 ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-900"}`}>{mg}%</span>
-                  </td>
-                  <td className="px-3 text-xs">{p.purchases[0]?.supplier}</td>
-                  <td className="px-3 text-xs">{p.sales[0]?.customer}</td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 && <tr><td colSpan={8} className="py-12 text-center text-muted">該当する商品はありません</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      <ShiireHistory id="hanbai" kind="hanbai" />
-      <ShiireHistory id="shiire" kind="shiire" />
-
-      {selected && <Drawer p={selected} onClose={() => open(null)} />}
-    </div>
-  );
-}
-
-function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
-  return (
-    <div className="rounded-2xl border border-line bg-white p-5">
-      <p className="text-xs font-bold text-muted">{label}</p>
-      <p className="mt-2 font-num text-2xl font-bold">{value}<span className="ml-1 text-sm text-muted">{unit}</span></p>
+      {selected && <Drawer p={selected} onClose={() => go(tab === "shiire" ? "?tab=shiire" : "")} />}
     </div>
   );
 }

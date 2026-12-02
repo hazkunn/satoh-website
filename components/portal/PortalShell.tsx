@@ -12,7 +12,9 @@ const NAV = [
   { href: "/portal", label: "ホーム", icon: "home", src: "" },
   { href: "/portal/board", label: "掲示板", icon: "megaphone", src: "NI Collabo" },
   { href: "/portal/schedule", label: "スケジュール", icon: "calendar", src: "NI Collabo" },
-  { href: "/portal/kikou", label: "商品・仕入・販売", icon: "box", src: "機工マスター" },
+  { href: "/portal/kikou", label: "売上・仕入", icon: "box", src: "機工マスター" },
+  { href: "/portal/mitsumori", label: "見積", icon: "doc", src: "機工マスター" },
+  { href: "/portal/torihiki", label: "取引先・単価", icon: "building", src: "機工マスター" },
   { href: "/portal/reports", label: "報告書・ファイル", icon: "folder", src: "VS Navi" },
 ] as const;
 
