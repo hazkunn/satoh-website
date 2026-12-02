@@ -1,9 +1,13 @@
 import LoginForm from "./LoginForm";
+import { DEMO_PASSWORD, readAuth } from "@/lib/portal/auth";
 
-export const metadata = { title: "ログイン | SATOH PORTAL" };
+export const metadata = { title: "ログイン | SATOH PORTAL", robots: { index: false } };
+export const dynamic = "force-dynamic";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
+  // The shared demo password is only sent to the browser while demo mode is on.
+  const demo = await readAuth().then((d) => (d.demoMode ? DEMO_PASSWORD : null)).catch(() => null);
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-white">
       {/* brand side */}
@@ -33,7 +37,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </div>
       {/* form side */}
       <div className="flex items-center justify-center px-6 py-16 bg-steel lg:bg-white">
-        <LoginForm next={next} />
+        <LoginForm next={next} demo={demo} />
       </div>
     </div>
   );

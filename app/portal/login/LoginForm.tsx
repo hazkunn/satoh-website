@@ -5,7 +5,7 @@ import { login } from "../actions";
 import { accounts, DEMO_PICKS } from "@/lib/portal/accounts";
 import { memberById } from "@/lib/portal/data";
 
-export default function LoginForm({ next }: { next?: string }) {
+export default function LoginForm({ next, demo }: { next?: string; demo: string | null }) {
   const [state, action, pending] = useActionState(login, undefined);
   const [id, setId] = useState("");
   const [pw, setPw] = useState("");
@@ -60,8 +60,9 @@ export default function LoginForm({ next }: { next?: string }) {
         </button>
       </form>
 
-      <div className="mt-10 rounded-xl border border-dashed border-line bg-white p-4">
-        <p className="text-xs font-bold text-muted">デモ用アカウント（パスワード: satoh2026）</p>
+      {!demo && <p className="mt-6 text-xs text-muted">パスワードを忘れた場合・ロックされた場合は、管理者に仮パスワードの発行を依頼してください。</p>}
+      {demo && <div className="mt-10 rounded-xl border border-dashed border-line bg-white p-4">
+        <p className="text-xs font-bold text-muted">デモ用アカウント（パスワード未設定の社員は共通パスワード: {demo}）</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           {DEMO_PICKS.map((k) => {
             const m = memberById(accounts[k]);
@@ -69,7 +70,7 @@ export default function LoginForm({ next }: { next?: string }) {
               <button
                 key={k}
                 type="button"
-                onClick={() => { setId(k); setPw("satoh2026"); }}
+                onClick={() => { setId(k); setPw(demo); }}
                 className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition hover:border-ai ${id === k ? "border-ai bg-blue-50" : "border-line"}`}
               >
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ai text-xs font-bold text-white">{m.name[0]}</span>
@@ -81,7 +82,7 @@ export default function LoginForm({ next }: { next?: string }) {
             );
           })}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -92,7 +92,7 @@ Stock change = one `db.batch([...])` holding `UPDATE stock SET qty = qty + ?`, t
 4. **Images:** `sharp` (`lib/imageOptimize.ts` used by `/api/upload`) does **not** run on Workers. Resize and convert to WebP **in the browser** before upload (canvas), then upload straight to R2 with a presigned URL or the binding. Product photos get a public R2 custom domain.
 5. **Caching:** replace `unstable_cache` / `revalidateTag("inventory")` with direct D1 reads, which are fast. Alternatively, use OpenNext's R2 incremental cache. Product pages can keep static HTML and fetch live stock client-side.
 6. **Data move:** a script reads current `inventory/stock.json` and `portal/shiire.json` and inserts them into D1. The current R2 data is dummy (user, 2026-12-02), so this can also simply be a fresh seed.
-7. **Deploy pipeline:** GitHub Actions runs `opennextjs-cloudflare build` and `deploy` on push to `master`. Secrets go into Cloudflare (`wrangler secret put`): `AI_*`, `PORTAL_SESSION_SECRET`, `STOCK_APP_*`.
+7. **Deploy pipeline:** GitHub Actions runs `opennextjs-cloudflare build` and `deploy` on push to `master`. Secrets go into Cloudflare (`wrangler secret put`): `AI_*`, `PORTAL_SESSION_SECRET` (optional: without it the cookie key is derived from the R2 secret).
 8. **Test on the `*.workers.dev` URL:**
    - The full 仕入 flow.
    - Two simultaneous saves on the same item; both must count.

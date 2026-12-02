@@ -1,6 +1,6 @@
-// Demo login accounts (login ID -> member). Real use: replace with a user
-// table holding hashed passwords. Password for every demo account is
-// PORTAL_DEMO_PASSWORD, or "satoh2026" when it is not set.
+// Login ID -> member. Passwords live in R2 portal/auth.json (lib/portal/auth.ts):
+// each person sets their own; while demo mode is on, accounts without one can use the
+// shared demo password (PORTAL_DEMO_PASSWORD, or "satoh2026").
 export const accounts: Record<string, string> = {
   sasaki: "m1",
   tanaka: "m2",
@@ -17,3 +17,6 @@ export const accounts: Record<string, string> = {
 };
 
 export const DEMO_PICKS = ["kobayashi", "sasaki", "takahashi", "tanaka"];
+
+// Can open 管理 (demo mode switch, temporary passwords, unlock).
+export const ADMIN_IDS = ["m1", "m3"];

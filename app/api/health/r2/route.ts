@@ -23,9 +23,9 @@ export async function GET() {
       const data = await readStockJson();
       r2Check = { ok: true, itemCount: data.items.length };
     } catch (e) {
-      const msg = String(e);
-      // Truncate to avoid leaking paths/creds
-      r2Check = { ok: false, error: msg.slice(0, 500) };
+      // public endpoint: only the error type, details go to the server log
+      console.error("[health/r2]", e);
+      r2Check = { ok: false, error: (e as { name?: string })?.name || "Error" };
     }
   } else {
     r2Check = {

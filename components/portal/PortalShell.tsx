@@ -22,7 +22,7 @@ const NAV = [
 
 const STATUSES: Status[] = ["在社", "外出", "会議中", "出張", "テレワーク", "休暇"];
 
-export default function PortalShell({ me, children }: { me: Member; children: React.ReactNode }) {
+export default function PortalShell({ me, admin, notice, children }: { me: Member; admin?: boolean; notice?: "demo" | "temp" | null; children: React.ReactNode }) {
   const pathname = usePathname();
   const [status, setStatus] = useState<Status>(me.status);
   const [open, setOpen] = useState(false);
@@ -59,7 +59,17 @@ export default function PortalShell({ me, children }: { me: Member; children: Re
             );
           })}
         </nav>
-        <form action={logout} className="border-t border-white/10 p-3">
+        <div className="border-t border-white/10 p-3 pb-0 space-y-0.5">
+          <Link href="/portal/account" onClick={() => setOpen(false)} className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-white/10 ${pathname.startsWith("/portal/account") ? "bg-white/15 text-white" : "text-blue-100"}`}>
+            <Icon name="lock" className="h-5 w-5" /> パスワード変更
+          </Link>
+          {admin && (
+            <Link href="/portal/admin" onClick={() => setOpen(false)} className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-white/10 ${pathname.startsWith("/portal/admin") ? "bg-white/15 text-white" : "text-blue-100"}`}>
+              <Icon name="settings" className="h-5 w-5" /> 管理
+            </Link>
+          )}
+        </div>
+        <form action={logout} className="p-3">
           <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-blue-100 hover:bg-white/10">
             <Icon name="logout" className="h-5 w-5" /> ログアウト
           </button>
@@ -94,6 +104,13 @@ export default function PortalShell({ me, children }: { me: Member; children: Re
             </div>
           </div>
         </header>
+        {notice && !pathname.startsWith("/portal/account") && (
+          <Link href="/portal/account" className="block border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 hover:bg-amber-100 sm:px-6">
+            {notice === "demo"
+              ? "デモ用の共通パスワードでログイン中です。ここをクリックして、ご自身のパスワードを設定してください。"
+              : "仮パスワードでログイン中です。ここをクリックして、パスワードを変更してください。"}
+          </Link>
+        )}
         <main className="p-4 sm:p-6 lg:p-8"><MeProvider me={me}>{children}</MeProvider></main>
       </div>
     </div>
