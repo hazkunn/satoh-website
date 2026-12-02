@@ -7,6 +7,7 @@ import { Icon } from "@/components/portal/ui";
 import Link from "next/link";
 import ShiireHistory from "@/components/shiire/ShiireHistory";
 import Jisseki from "@/components/shiire/Jisseki";
+import JuchuZan from "@/components/shiire/JuchuZan";
 
 export default function KikouPage() {
   return (
@@ -44,6 +45,8 @@ function Kikou() {
           </Link>
         </div>
       </div>
+
+      <JuchuZan />
 
       <div className="flex gap-1 rounded-xl border border-line bg-white p-1">
         {([["hanbai", "売上"], ["shiire", "仕入"], ["jisseki", "実績（月計）"]] as const).map(([k, l]) => (

@@ -15,6 +15,7 @@ const NAV = [
   { href: "/portal/kikou", label: "売上・仕入", icon: "box", src: "機工マスター" },
   { href: "/portal/denpyo/new", label: "売上・仕入入力", icon: "cart", src: "機工マスター" },
   { href: "/portal/mitsumori", label: "見積", icon: "doc", src: "機工マスター" },
+  { href: "/portal/kessai", label: "請求・入金・支払", icon: "yen", src: "機工マスター" },
   { href: "/portal/torihiki", label: "取引先・単価", icon: "building", src: "機工マスター" },
   { href: "/portal/reports", label: "報告書・ファイル", icon: "folder", src: "VS Navi" },
 ] as const;
