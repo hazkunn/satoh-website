@@ -1,4 +1,7 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command, DeleteObjectCommand,
+  CreateMultipartUploadCommand, UploadPartCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import type { SecureVersion } from "node:tls";
@@ -165,4 +168,42 @@ export async function getPresignedDownloadUrlAs(key: string, filename: string, i
     ResponseContentDisposition: `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(filename)}`,
   });
   return getSignedUrl(getR2Client(), command, { expiresIn });
+}
+
+/** Read a whole object into memory (small objects only, e.g. upload chunks). */
+export async function getR2Buffer(key: string) {
+  const res = await getR2Client().send(new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }));
+  return Buffer.from(await res.Body!.transformToByteArray());
+}
+
+/**
+ * Join objects (in order) into one object with a server-side multipart upload.
+ * R2 needs every part except the last to be >= 5 MiB, so source objects are
+ * buffered until a part reaches that size. No browser → R2 traffic, so no CORS needed.
+ */
+export async function joinR2Objects(srcKeys: string[], destKey: string, contentType: string) {
+  const client = getR2Client();
+  const MIN = 5 * 1024 * 1024;
+  const { UploadId } = await client.send(new CreateMultipartUploadCommand({ Bucket: R2_BUCKET_NAME, Key: destKey, ContentType: contentType }));
+  const parts: { ETag?: string; PartNumber: number }[] = [];
+  try {
+    let pending: Buffer[] = [];
+    let pendingSize = 0;
+    const flush = async () => {
+      const PartNumber = parts.length + 1;
+      const { ETag } = await client.send(new UploadPartCommand({ Bucket: R2_BUCKET_NAME, Key: destKey, UploadId, PartNumber, Body: Buffer.concat(pending) }));
+      parts.push({ ETag, PartNumber });
+      pending = []; pendingSize = 0;
+    };
+    for (const k of srcKeys) {
+      const b = await getR2Buffer(k);
+      pending.push(b); pendingSize += b.length;
+      if (pendingSize >= MIN) await flush();
+    }
+    if (pendingSize) await flush();
+    await client.send(new CompleteMultipartUploadCommand({ Bucket: R2_BUCKET_NAME, Key: destKey, UploadId, MultipartUpload: { Parts: parts } }));
+  } catch (e) {
+    await client.send(new AbortMultipartUploadCommand({ Bucket: R2_BUCKET_NAME, Key: destKey, UploadId })).catch(() => undefined);
+    throw e;
+  }
 }

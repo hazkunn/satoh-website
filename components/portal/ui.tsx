@@ -29,7 +29,7 @@ export function Card({ title, icon, action, children, className = "" }: { title?
 }
 
 export function FileBadge({ name }: { name: string }) {
-  const ext = name.split(".").pop()?.toLowerCase() || "";
+  const ext = name.includes(".") ? (name.split(".").pop() || "").toLowerCase().slice(0, 4) : "file";
   const c = ext === "pdf" ? "bg-red-100 text-red-700" : ext.startsWith("xls") ? "bg-emerald-100 text-emerald-700" : ext.startsWith("ppt") ? "bg-orange-100 text-orange-700" : "bg-slate-100 text-slate-700";
   return <span className={`inline-grid h-8 w-8 shrink-0 place-items-center rounded-md text-[9px] font-bold uppercase ${c}`}>{ext}</span>;
 }

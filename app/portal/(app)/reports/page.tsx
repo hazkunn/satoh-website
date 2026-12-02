@@ -5,7 +5,7 @@
 //          └ 会議議事録 / 売上まとめ / メーカーカタログ / … (shared files, + 新規フォルダ)
 // URL: ?path=日報 | ?path=日報/m8 | ?path=<folder>   (?new=1 opens my 日報 with the form)
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { memberById, members } from "@/lib/portal/data";
@@ -306,22 +306,49 @@ function PersonFolder({ doc, memberId, startWriting, reload }: { doc: BunshoDoc;
 }
 
 /* ------------------------------------------------------------ shared file folder */
-async function uploadOne(file: File, folder: string) {
+const postJson = async (body: unknown) => {
+  const r = await fetch("/api/portal/bunsho/upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+};
+const postForm = async (fd: FormData) => {
+  const r = await fetch("/api/portal/bunsho/upload", { method: "POST", body: fd });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+};
+
+// ≤4MB: one request. Bigger: 4MB chunks through our server, joined in R2 at the end (no bucket CORS needed).
+async function uploadOne(file: File, folder: string, progress: (pct: number) => void) {
   let key: string;
   if (file.size <= SERVER_UPLOAD_MAX) {
     const fd = new FormData();
     fd.append("file", file);
-    const r = await fetch("/api/portal/bunsho/upload", { method: "POST", body: fd });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || r.statusText);
-    key = d.key;
+    key = (await postForm(fd)).key;
   } else {
-    const r = await fetch("/api/portal/bunsho/upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: file.name, type: file.type, size: file.size }) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || r.statusText);
-    const put = await fetch(d.url, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file }).catch(() => null);
-    if (!put?.ok) throw new Error(`${file.name}：4MBを超えるファイルは R2 の CORS 設定が必要です（管理者に連絡）`);
-    key = d.key;
+    const { id, key: k, chunkSize } = await postJson({ action: "start", name: file.name, size: file.size });
+    const count = Math.ceil(file.size / chunkSize);
+    try {
+      let done = 0, next = 0;
+      const worker = async () => {
+        while (next < count) {
+          const i = next++;
+          const fd = new FormData();
+          fd.append("id", id);
+          fd.append("index", String(i));
+          fd.append("chunk", file.slice(i * chunkSize, (i + 1) * chunkSize));
+          await postForm(fd);
+          progress(Math.round((++done / count) * 90));
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      progress(95);
+      key = (await postJson({ action: "finish", id, key: k, count, type: file.type })).key;
+    } catch (e) {
+      await postJson({ action: "abort", id, count }).catch(() => undefined);
+      throw new Error(`${file.name}：${(e as Error).message}`);
+    }
   }
   await api({ action: "file", folder, name: file.name, size: file.size, type: file.type, key });
 }
@@ -331,6 +358,7 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
   const [busy, setBusy] = useState("");
   const [q, setQ] = useState("");
   const [drag, setDrag] = useState(false);
+  const [link, setLink] = useState<{ name: string; url: string } | null>(null);
   const all = doc.files.filter((f) => f.folder === folder);
   const list = all.filter((f) => !q || f.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.at.localeCompare(a.at));
 
@@ -338,11 +366,20 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
     if (!fs.length || busy) return;
     const errors: string[] = [];
     for (const [i, f] of fs.entries()) {
-      setBusy(`アップロード中… ${i + 1}/${fs.length}`);
-      try { await uploadOne(f, folder); } catch (e) { errors.push((e as Error).message); }
+      const label = `アップロード中… ${fs.length > 1 ? `${i + 1}/${fs.length} ` : ""}${f.name}`;
+      setBusy(label);
+      try { await uploadOne(f, folder, (pct) => setBusy(`${label}（${pct}%）`)); } catch (e) { errors.push((e as Error).message); }
     }
     setBusy(""); reload();
     if (errors.length) alert(errors.join("\n"));
+  }
+  async function addLink(e: FormEvent) {
+    e.preventDefault();
+    if (!link || busy) return;
+    setBusy("リンクを追加中…");
+    try { await api({ action: "link", folder, name: link.name, url: link.url.trim() }); setLink(null); reload(); }
+    catch (err) { alert((err as Error).message); }
+    finally { setBusy(""); }
   }
   async function del(f: Bunsho) {
     if (!window.confirm(`「${f.name}」を削除しますか？（元に戻せません）`)) return;
@@ -366,8 +403,23 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
       <div className="flex items-center gap-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ファイル名で検索" className="w-64 rounded-full border border-line bg-white px-4 py-2 text-sm outline-none focus:border-ai" />
         <span className="font-num text-xs text-muted">{all.length}件</span>
+        <button onClick={() => setLink(link ? null : { name: "", url: "" })} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold hover:border-ai hover:text-ai">＋ リンク追加</button>
         {all.length === 0 && <button onClick={delFolder} className="ml-auto inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:border-red-400"><Icon name="trash" className="h-3.5 w-3.5" />フォルダを削除</button>}
       </div>
+
+      {link && (
+        <form onSubmit={addLink} className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-white p-4">
+          <label className="text-xs font-bold text-muted">名前
+            <input required autoFocus value={link.name} onChange={(e) => setLink({ ...link, name: e.target.value })} placeholder="例：KITO 総合カタログ（Web）" className="mt-1 block w-64 rounded-lg border border-line px-3 py-2 text-sm font-normal text-ink outline-none focus:border-ai" />
+          </label>
+          <label className="min-w-[260px] flex-1 text-xs font-bold text-muted">URL
+            <input required type="url" value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} placeholder="https://…" className="mt-1 block w-full rounded-lg border border-line px-3 py-2 font-num text-sm font-normal text-ink outline-none focus:border-ai" />
+          </label>
+          <button disabled={!!busy} className="rounded-full bg-ai px-5 py-2 text-sm font-bold text-white hover:bg-ai-deep disabled:opacity-50">追加</button>
+          <button type="button" onClick={() => setLink(null)} className="rounded-full px-3 py-2 text-sm text-muted hover:text-ink">キャンセル</button>
+          <p className="w-full text-[11px] text-muted">メーカーのWebカタログなど、ファイルを保存せずにリンクだけ登録できます（容量を使いません）。</p>
+        </form>
+      )}
 
       <div className="overflow-x-auto rounded-2xl border border-line bg-white">
         <table className="w-full text-sm">
@@ -380,14 +432,17 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
               <tr key={f.id} className="hover:bg-steel/60">
                 <td className="px-5 py-2.5">
                   <div className="flex items-center gap-3">
-                    <FileBadge name={f.name} />
-                    {f.key ? <a href={`/api/portal/bunsho/file?id=${f.id}&view=1`} target="_blank" rel="noreferrer" className="font-medium hover:text-ai hover:underline">{f.name}</a> : <span className="font-medium">{f.name}</span>}
-                    {!f.key && <span className="rounded bg-steel px-1.5 text-[10px] text-muted">デモ</span>}
+                    <FileBadge name={f.url ? "web.url" : f.name} />
+                    {f.url ? <a href={f.url} target="_blank" rel="noreferrer" className="font-medium hover:text-ai hover:underline">{f.name}</a>
+                      : f.key ? <a href={`/api/portal/bunsho/file?id=${f.id}&view=1`} target="_blank" rel="noreferrer" className="font-medium hover:text-ai hover:underline">{f.name}</a>
+                      : <span className="font-medium">{f.name}</span>}
+                    {f.url && <span className="rounded bg-ai/10 px-1.5 text-[10px] font-bold text-ai">リンク</span>}
+                    {!f.key && !f.url && <span className="rounded bg-steel px-1.5 text-[10px] text-muted">デモ</span>}
                   </div>
                 </td>
                 <td className="text-xs">{f.byName}</td>
                 <td className="font-num text-xs text-muted">{ymd(f.at).replaceAll("-", "/")}</td>
-                <td className="text-right font-num text-xs text-muted">{fmtSize(f.size)}</td>
+                <td className="text-right font-num text-xs text-muted">{f.url ? "—" : fmtSize(f.size)}</td>
                 <td className="px-5 text-right">
                   <div className="inline-flex gap-1">
                     {f.key && <a href={`/api/portal/bunsho/file?id=${f.id}`} title="ダウンロード" className="rounded-full p-1.5 text-muted hover:bg-steel hover:text-ai"><Icon name="upload" className="h-4 w-4 rotate-180" /></a>}

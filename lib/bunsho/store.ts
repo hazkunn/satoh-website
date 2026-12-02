@@ -131,6 +131,21 @@ export const registerFile = (b: Partial<Bunsho>, op: Op) => mutate((d) => {
   return f;
 });
 
+export const registerLink = (b: Partial<Bunsho>, op: Op) => mutate((d) => {
+  const folder = s(b.folder, 40), name = s(b.name, 160), url = s(b.url, 1000);
+  if (!d.folders.includes(folder)) throw new MasterError("フォルダが見つかりません");
+  if (!name) throw new MasterError("名前を入力してください");
+  let ok = false;
+  try { ok = ["http:", "https:"].includes(new URL(url).protocol); } catch { /* invalid */ }
+  if (!ok) throw new MasterError("URLが不正です（http/https）");
+  const f: Bunsho = {
+    id: `F-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, folder, name, size: 0, url,
+    by: op.id, byName: op.name, at: now(),
+  };
+  d.files.unshift(f);
+  return f;
+});
+
 export async function deleteFile(id: string, op: Op) {
   const f = await mutate((d) => {
     const x = d.files.find((y) => y.id === id);

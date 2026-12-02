@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { body, handle, operator, unauthorized } from "@/lib/portal/operator";
 import { MasterError } from "@/lib/master/store";
-import { addComment, addFolder, deleteFile, deleteReport, markRead, readDoc, registerFile, removeFolder, saveReport } from "@/lib/bunsho/store";
+import { addComment, addFolder, deleteFile, deleteReport, markRead, readDoc, registerFile, registerLink, removeFolder, saveReport } from "@/lib/bunsho/store";
 
 // 報告書・ファイル. GET → {folders, reports, files} · POST {action, ...}
 
@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
       case "folder": return addFolder(String(b.name ?? ""));
       case "delete-folder": return removeFolder(String(b.name ?? ""));
       case "file": return { item: await registerFile(b, op) };
+      case "link": return { item: await registerLink(b, op) };
       case "delete-file": return deleteFile(id, op);
       default: throw new MasterError("不明な操作です");
     }

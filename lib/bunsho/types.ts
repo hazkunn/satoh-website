@@ -16,7 +16,8 @@ export type Nippou = {
 };
 export type Bunsho = {
   id: string; folder: string; name: string; size: number;
-  key?: string; // R2 object; absent = demo entry (no file behind it)
+  key?: string; // R2 object; absent (and no url) = demo entry (no file behind it)
+  url?: string; // link entry (e.g. a maker's online catalog): no stored file
   type?: string; by: string; byName: string; at: string;
 };
 export type BunshoDoc = { version: 1; folders: string[]; reports: Nippou[]; files: Bunsho[] };
