@@ -15,6 +15,9 @@ export type StockItem = {
   slug: string;
   model: string;
   stock: number;
+  /** only for 手入力商品 (slug "manual"), which have no catalogue entry */
+  name?: string;
+  maker?: string;
 };
 
 export type StockData = {

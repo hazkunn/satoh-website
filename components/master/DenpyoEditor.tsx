@@ -9,7 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/portal/ui";
 import ItemPicker, { type PickedItem } from "@/components/master/ItemPicker";
 import { UNITS, isCustomer, isSupplier, rid, yen, type Mitsumori, type Tanka, type Torihiki } from "@/lib/master/types";
-import { taxOf, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
+import { MANUAL_SLUG, taxOf, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
 
 export type Kind = "uriage" | "shiire";
 
@@ -260,8 +260,10 @@ export default function DenpyoEditor({ kind }: { kind: Kind }) {
                         </>
                       )}
                       <td className="px-1 py-2 text-xs">
-                        <label className={`flex items-center gap-1.5 ${l.slug ? "" : "text-muted"}`} title={l.slug ? "" : "ホームページの在庫品（カタログ品）のみ"}>
-                          <input type="checkbox" checked={l.fromStock} disabled={!l.slug} onChange={(e) => patchL(l.id, { fromStock: e.target.checked })} className="accent-ai" />
+                        {/* 仕入入力: a free line (new item, not in the catalogue) can also go into stock as a 手入力商品 */}
+                        <label className={`flex items-center gap-1.5 ${l.slug || (kind === "shiire" && l.model.trim()) ? "" : "text-muted"}`} title={l.slug ? "" : kind === "shiire" ? "品番を入力すると、新商品（手入力商品）として在庫に登録できます" : "在庫品のみ（新商品は先に仕入で入庫してください）"}>
+                          <input type="checkbox" checked={l.fromStock} disabled={!l.slug && !(kind === "shiire" && l.model.trim())}
+                            onChange={(e) => patchL(l.id, l.slug ? { fromStock: e.target.checked } : { slug: MANUAL_SLUG, fromStock: e.target.checked })} className="accent-ai" />
                           {l.fromStock ? (kind === "uriage" ? "在庫出荷" : "入庫") : kind === "uriage" ? "直送・取寄" : "在庫外"}
                         </label>
                         {l.slug && l.stock != null && <p className={`mt-1 font-num ${short ? "font-bold text-kohaku" : "text-muted"}`}>在庫 {l.stock}{short && "（不足）"}</p>}

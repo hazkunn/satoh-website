@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import ShiireMode from "@/components/shiire/ShiireMode";
 
 export const metadata: Metadata = {
   title: "在庫商品 | サトー産業",
@@ -8,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function InventoryLayout({ children }: { children: React.ReactNode }) {
-  return <ShiireMode>{children}</ShiireMode>;
+  return children; // the 社員モード bar now wraps every public page (components/ConditionalChrome.tsx)
 }

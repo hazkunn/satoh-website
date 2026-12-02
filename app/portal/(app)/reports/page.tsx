@@ -359,6 +359,7 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
   const [q, setQ] = useState("");
   const [drag, setDrag] = useState(false);
   const [link, setLink] = useState<{ name: string; url: string } | null>(null);
+  const [view, setView] = useState<Bunsho | null>(null);
   const all = doc.files.filter((f) => f.folder === folder);
   const list = all.filter((f) => !q || f.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.at.localeCompare(a.at));
 
@@ -383,7 +384,7 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
   }
   async function del(f: Bunsho) {
     if (!window.confirm(`「${f.name}」を削除しますか？（元に戻せません）`)) return;
-    try { await api({ action: "delete-file", id: f.id }); reload(); } catch (e) { alert((e as Error).message); }
+    try { await api({ action: "delete-file", id: f.id }); setView(null); reload(); } catch (e) { alert((e as Error).message); }
   }
   async function delFolder() {
     if (!window.confirm(`フォルダ「${folder}」を削除しますか？`)) return;
@@ -434,8 +435,7 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
                   <div className="flex items-center gap-3">
                     <FileBadge name={f.url ? "web.url" : f.name} />
                     {f.url ? <a href={f.url} target="_blank" rel="noreferrer" className="font-medium hover:text-ai hover:underline">{f.name}</a>
-                      : f.key ? <a href={`/api/portal/bunsho/file?id=${f.id}&view=1`} target="_blank" rel="noreferrer" className="font-medium hover:text-ai hover:underline">{f.name}</a>
-                      : <span className="font-medium">{f.name}</span>}
+                      : <button onClick={() => setView(f)} className="text-left font-medium hover:text-ai hover:underline">{f.name}</button>}
                     {f.url && <span className="rounded bg-ai/10 px-1.5 text-[10px] font-bold text-ai">リンク</span>}
                     {!f.key && !f.url && <span className="rounded bg-steel px-1.5 text-[10px] text-muted">デモ</span>}
                   </div>
@@ -445,6 +445,7 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
                 <td className="text-right font-num text-xs text-muted">{f.url ? "—" : fmtSize(f.size)}</td>
                 <td className="px-5 text-right">
                   <div className="inline-flex gap-1">
+                    {!f.url && <button onClick={() => setView(f)} title="表示" className="rounded-full px-2 py-1 text-xs font-bold text-muted hover:bg-steel hover:text-ai">表示</button>}
                     {f.key && <a href={`/api/portal/bunsho/file?id=${f.id}`} title="ダウンロード" className="rounded-full p-1.5 text-muted hover:bg-steel hover:text-ai"><Icon name="upload" className="h-4 w-4 rotate-180" /></a>}
                     {f.by === me.id && <button onClick={() => del(f)} title="削除" className="rounded-full p-1.5 text-muted hover:bg-red-50 hover:text-red-700"><Icon name="trash" className="h-4 w-4" /></button>}
                   </div>
@@ -453,6 +454,61 @@ function FileFolder({ doc, folder, reload, go }: { doc: BunshoDoc; folder: strin
             ))}
           </tbody>
         </table>
+      </div>
+      {view && <FileViewer f={view} canDelete={view.by === me.id} onDelete={() => del(view)} onClose={() => setView(null)} />}
+    </div>
+  );
+}
+
+const ext = (name: string) => name.split(".").pop()?.toLowerCase() || "";
+const IMG = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+const FRAME = ["pdf", "txt", "csv"];
+const VIDEO = ["mp4", "webm"];
+const AUDIO = ["mp3", "wav"];
+
+/** Opens an uploaded file inside the portal: PDF / images / text / video shown inline, other types offer download. */
+function FileViewer({ f, canDelete, onDelete, onClose }: { f: Bunsho; canDelete: boolean; onDelete: () => void; onClose: () => void }) {
+  const e = ext(f.name);
+  const src = `/api/portal/bunsho/file?id=${f.id}&view=1`;
+  useEffect(() => {
+    const k = (ev: KeyboardEvent) => { if (ev.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" onClick={onClose}>
+      <div className="flex h-full max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(ev) => ev.stopPropagation()}>
+        <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
+          <FileBadge name={f.name} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-bold">{f.name}</p>
+            <p className="font-num text-[11px] text-muted">{fmtSize(f.size)}・{f.byName}・{jst(f.at).replaceAll("-", "/")}</p>
+          </div>
+          {f.key && <a href={src} target="_blank" rel="noreferrer" className="rounded-full border border-line px-3 py-1.5 text-xs font-bold hover:border-ai hover:text-ai">新しいタブで開く</a>}
+          {f.key && <a href={`/api/portal/bunsho/file?id=${f.id}`} className="rounded-full bg-ai px-3 py-1.5 text-xs font-bold text-white hover:bg-ai-deep">ダウンロード</a>}
+          {canDelete && <button onClick={onDelete} className="rounded-full border border-line px-3 py-1.5 text-xs font-bold text-red-700 hover:border-red-400">削除</button>}
+          <button onClick={onClose} aria-label="閉じる" className="rounded-lg p-1 text-muted hover:bg-steel"><Icon name="x" className="h-5 w-5" /></button>
+        </div>
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-steel/60">
+          {!f.key ? (
+            <p className="p-8 text-center text-sm text-muted">これはデモ用のサンプル項目のため、実際のファイルはありません。<br />上の枠からアップロードしたファイルは、ここで内容を確認できます。</p>
+          ) : IMG.includes(e) ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src} alt={f.name} className="max-h-full max-w-full object-contain" />
+          ) : FRAME.includes(e) ? (
+            <iframe src={src} title={f.name} className="h-full w-full bg-white" />
+          ) : VIDEO.includes(e) ? (
+            <video src={src} controls className="max-h-full max-w-full" />
+          ) : AUDIO.includes(e) ? (
+            <audio src={src} controls />
+          ) : (
+            <div className="p-8 text-center text-sm text-muted">
+              <p>この形式（{e ? `.${e}` : "不明"}）はブラウザで直接表示できません。</p>
+              <p className="mt-1">ダウンロードして Excel / Word などで開いてください。</p>
+              <a href={`/api/portal/bunsho/file?id=${f.id}`} className="mt-4 inline-block rounded-full bg-ai px-5 py-2 text-sm font-bold text-white hover:bg-ai-deep">ダウンロード</a>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

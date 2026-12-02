@@ -1,9 +1,9 @@
 "use client";
 
-// 社員モード for the public inventory pages. When an employee is signed in to
-// the portal, a bar appears at the bottom of the screen with two modes:
+// 社員モード for the public site. When an employee is signed in to the portal,
+// a bar appears at the bottom of every page with two modes:
 //   仕入 (stock IN)  — goods received from a supplier; raises the stock.
-//   販売 (stock OUT) — an order shipped to a customer; lowers the stock.
+//   受注 (stock OUT) — a customer's order shipped from stock; lowers the stock.
 // Each mode has its own cart. Items are added from the product pages, then
 // confirmed in one go, which updates the homepage stock in R2 and logs the
 // slip for 機工マスター.
@@ -12,7 +12,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/portal/ui";
-import { CUSTOMERS, SUPPLIERS, lineKey, yen, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
+import { CUSTOMERS, MANUAL_SLUG, SUPPLIERS, isManual, lineKey, yen, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
+import ItemPicker, { type PickedItem } from "@/components/master/ItemPicker";
 import { isCustomer, isSupplier, type Tanka, type Torihiki } from "@/lib/master/types";
 
 export type Mode = "shiire" | "hanbai";
@@ -36,14 +37,16 @@ const MODE = {
     party: "仕入先", date: "納品日", ref: "納品書番号", price: "仕入単価（税抜）", total: "仕入金額（税抜）",
     after: "入庫後", sign: 1, confirm: "入庫を確定する（在庫に反映）", doneTitle: "入庫が完了しました",
     empty: "「仕入」を押して入荷した商品を追加してください。", addLg: "仕入カートに追加",
+    tab: "仕入（入庫）", histName: "仕入",
   },
   hanbai: {
-    label: "販売", title: "販売出荷（受注）", sub: "得意先への注文を登録し、在庫から引き当てます",
+    label: "受注", title: "受注出荷（出庫）", sub: "お客様の注文を登録し、在庫から出庫します",
     api: "/api/portal/hanbai", history: "/portal/kikou",
     head: "bg-emerald-800", step: "text-emerald-800", btn: "bg-emerald-700 hover:bg-emerald-800", accent: "text-amber-700",
     party: "得意先", date: "出荷日", ref: "注文番号", price: "販売単価（税抜）", total: "販売金額（税抜）",
-    after: "出荷後", sign: -1, confirm: "出荷を確定する（在庫から引当）", doneTitle: "出荷登録が完了しました",
-    empty: "「販売」を押して注文の商品を追加してください。", addLg: "販売カートに追加",
+    after: "出荷後", sign: -1, confirm: "出庫を確定する（在庫から引当）", doneTitle: "受注出荷の登録が完了しました",
+    empty: "「受注」を押して注文の商品を追加してください。", addLg: "受注カートに追加",
+    tab: "受注（出庫）", histName: "売上",
   },
 } as const;
 
@@ -176,7 +179,27 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
   const removeLine = (i: number) => updateCart(mode, (c) => ({ ...c, lines: c.lines.filter((_, j) => j !== i) }));
   const setDraft = (d: Draft) => updateCart(mode, (c) => ({ ...c, draft: d }));
 
-  const switchMode = (m: Mode) => { setMode(m); setStep("edit"); setError(""); setDone(null); };
+  const switchMode = (m: Mode) => { setMode(m); setStep("edit"); setError(""); setDone(null); setNewItem(null); setPickErr(""); };
+
+  // Add from the search box in the cart: catalogue items, 手入力商品, or (仕入 only) a brand-new item typed in by hand.
+  const [newItem, setNewItem] = useState<{ model: string; name: string; maker: string } | null>(null);
+  const [pickErr, setPickErr] = useState("");
+  const onPick = (it: PickedItem) => {
+    setPickErr("");
+    if (it.slug) {
+      const st = stockOf(it.slug, it.model, it.stock ?? undefined);
+      if (mode === "hanbai" && !st) { setPickErr(`${it.model || it.name} は在庫がないため受注出荷できません`); return; }
+      add({ slug: it.slug, model: it.model, name: it.name, maker: it.maker, stock: st ?? 0 });
+      return;
+    }
+    if (mode === "hanbai") { setPickErr("在庫にない商品は受注出荷できません。新商品は先に「仕入」で入庫してください。"); return; }
+    setNewItem({ model: it.model, name: "", maker: "" });
+  };
+  const addNewItem = () => {
+    if (!newItem || !newItem.model.trim() || !newItem.name.trim()) return;
+    add({ slug: MANUAL_SLUG, model: newItem.model.trim(), name: newItem.name.trim(), maker: newItem.maker.trim() });
+    setNewItem(null);
+  };
 
   const count = lines.reduce((s, l) => s + l.qty, 0);
   const total = lines.reduce((s, l) => s + l.qty * (l.price || 0), 0);
@@ -223,13 +246,13 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
           <div className="h-20" aria-hidden />
 
           {/* Employee bar: mode switch + cart */}
-          <div className="fixed bottom-4 left-1/2 z-[55] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/95 p-1.5 pl-4 text-xs text-white shadow-2xl backdrop-blur">
+          <div className="fixed bottom-4 left-1/2 z-[55] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-ink/95 p-1.5 pl-4 text-xs text-white shadow-2xl backdrop-blur">
             <span className="hidden items-center gap-2 sm:flex"><span className="h-2 w-2 rounded-full bg-emerald-400" />社員モード：<b>{me.name}</b></span>
             <div className="flex rounded-full bg-white/10 p-0.5" role="tablist" aria-label="入力モード">
               {(["shiire", "hanbai"] as const).map((m) => (
                 <button key={m} role="tab" aria-selected={mode === m} onClick={() => switchMode(m)}
                   className={`rounded-full px-3 py-1.5 font-bold transition ${mode === m ? (m === "shiire" ? "bg-ai text-white" : "bg-emerald-600 text-white") : "text-white/70 hover:text-white"}`}>
-                  {m === "shiire" ? "仕入（入庫）" : "販売（出荷）"}
+                  {MODE[m].tab}
                 </button>
               ))}
             </div>
@@ -264,7 +287,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                 {(["shiire", "hanbai"] as const).map((m) => (
                   <button key={m} onClick={() => switchMode(m)} disabled={busy}
                     className={`rounded-full py-1.5 ${mode === m ? `bg-white ${MODE[m].step}` : "text-white/70 hover:text-white"}`}>
-                    {m === "shiire" ? "仕入（入庫）" : "販売（出荷）"}
+                    {MODE[m].tab}
                     {m !== mode && otherCount > 0 && <span className="ml-1 rounded-full bg-kohaku px-1.5 font-num text-white">{otherCount}</span>}
                   </button>
                 ))}
@@ -295,7 +318,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                   ))}
                 </ul>
                 <p className="mt-3 text-right text-sm">{cfg.total.replace("（税抜）", "")} <b className="font-num text-lg">{yen(done.total)}</b></p>
-                <p className="mt-4 text-xs leading-relaxed text-muted">ホームページの在庫数に反映済みです。履歴は機工マスターの「{cfg.label}履歴」で確認できます。</p>
+                <p className="mt-4 text-xs leading-relaxed text-muted">ホームページの在庫数に反映済みです。履歴は機工マスターの「{cfg.histName}」タブで確認できます。</p>
                 <div className="mt-5 grid grid-cols-2 gap-2">
                   <button onClick={() => { setStep("edit"); setDone(null); }} className="rounded-full border border-line px-4 py-2.5 text-sm font-bold hover:border-ai">続けて入力</button>
                   <Link href={cfg.history} className={`rounded-full px-4 py-2.5 text-center text-sm font-bold text-white ${cfg.btn}`}>{cfg.label}履歴を見る</Link>
@@ -303,12 +326,37 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
               </div>
             ) : (
               <>
+                {step === "edit" && (
+                  <div className="border-b border-line bg-steel/40 px-5 py-3">
+                    <ItemPicker onPick={onPick} placeholder={mode === "shiire" ? "品番・品名・メーカーで検索して仕入に追加" : "品番・品名・メーカーで検索して受注に追加"} />
+                    {pickErr && <p className="mt-2 text-[11px] font-bold text-kohaku">{pickErr}</p>}
+                    {mode === "shiire" && !newItem && (
+                      <button type="button" onClick={() => { setNewItem({ model: "", name: "", maker: "" }); setPickErr(""); }} className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-ai hover:underline">
+                        <Icon name="plus" className="h-3.5 w-3.5" />カタログにない新商品を手入力
+                      </button>
+                    )}
+                    {mode === "shiire" && newItem && (
+                      <div className="mt-2 space-y-2 rounded-xl border border-ai/30 bg-white p-3 text-sm">
+                        <p className="text-[11px] font-bold text-ai">新商品（手入力）— 在庫に新しく登録されます</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <input value={newItem.model} onChange={(e) => setNewItem({ ...newItem, model: e.target.value })} placeholder="品番 *" className="rounded-lg border border-line px-3 py-2 font-num outline-none focus:border-ai" />
+                          <input value={newItem.maker} onChange={(e) => setNewItem({ ...newItem, maker: e.target.value })} placeholder="メーカー" className="rounded-lg border border-line px-3 py-2 outline-none focus:border-ai" />
+                        </div>
+                        <input value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") addNewItem(); }} placeholder="品名 *" className="w-full rounded-lg border border-line px-3 py-2 outline-none focus:border-ai" />
+                        <div className="flex justify-end gap-2">
+                          <button type="button" onClick={() => setNewItem(null)} className="rounded-full border border-line px-4 py-1.5 text-xs font-bold hover:border-ai">キャンセル</button>
+                          <button type="button" onClick={addNewItem} disabled={!newItem.model.trim() || !newItem.name.trim()} className={`rounded-full px-4 py-1.5 text-xs font-bold text-white disabled:opacity-40 ${cfg.btn}`}>仕入カートに追加</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="flex-1 overflow-y-auto">
                   {lines.length === 0 ? (
                     <div className="p-8 text-center text-sm text-muted">
                       <Icon name="cart" className="mx-auto h-10 w-10 text-line" />
                       <p className="mt-3 font-bold text-ink">{cfg.label}カートは空です</p>
-                      <p className="mt-1 leading-relaxed">商品ページの型番一覧で<br />{cfg.empty}</p>
+                      <p className="mt-1 leading-relaxed">商品ページの型番一覧で<br />{cfg.empty}<br />上の検索欄からも追加できます。</p>
                       <Link href="/inventory" onClick={() => setOpen(false)} className="mt-4 inline-block rounded-full border border-line px-4 py-2 font-bold text-ai hover:border-ai">在庫商品一覧へ</Link>
                     </div>
                   ) : (
@@ -323,7 +371,10 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <p className="font-num text-base font-bold">{l.model || "—"}</p>
-                                <p className="truncate text-xs text-muted">{l.maker} ・ {l.name}</p>
+                                <p className="truncate text-xs text-muted">
+                                  {isManual(l.slug) && <span className="mr-1 rounded bg-ai/10 px-1.5 py-0.5 text-[10px] font-bold text-ai">新商品</span>}
+                                  {[l.maker, l.name].filter(Boolean).join(" ・ ")}
+                                </p>
                               </div>
                               {step === "edit" && (
                                 <button onClick={() => removeLine(i)} className="rounded p-1 text-muted hover:bg-steel hover:text-kohaku" aria-label="削除"><Icon name="x" className="h-4 w-4" /></button>
@@ -459,7 +510,7 @@ export function AddToShiire({ slug, model, name, maker, stock, size = "sm" }: Ad
     <button
       type="button"
       disabled={noStock}
-      title={noStock ? "在庫がないため販売できません" : `${cfg.label}カートに追加`}
+      title={noStock ? "在庫がないため受注出荷できません" : `${cfg.label}カートに追加`}
       onClick={() => add({ slug, model, name, maker, stock: current })}
       className={`inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap font-bold transition disabled:cursor-not-allowed disabled:bg-steel disabled:text-muted ${
         inCart ? "bg-kohaku text-white hover:bg-kohaku-dark" : `${cfg.btn} text-white`

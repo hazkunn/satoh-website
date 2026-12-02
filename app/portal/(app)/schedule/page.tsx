@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   DOW, addDays, eventStyle, events as seed, md, memberById, members, mondayOf, statusStyle, todayJST,
@@ -10,6 +10,10 @@ import { Avatar, Icon } from "@/components/portal/ui";
 import { useMe } from "@/components/portal/me";
 
 const TYPES = Object.keys(eventStyle) as EventType[];
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Saved in R2 (portal/schedule.json) — see lib/portal/schedule.ts. */
+type SavedEvent = Omit<CalEvent, "day"> & { date: string; createdBy: string; createdAt: string };
 
 export default function SchedulePage() {
   return (
@@ -27,7 +31,10 @@ function Schedule() {
   const todayIdx = (today.getUTCDay() + 6) % 7;
   const [week, setWeek] = useState(0);
   const [dept, setDept] = useState("全部署");
-  const [events, setEvents] = useState<CalEvent[]>(seed);
+  const [saved, setSaved] = useState<SavedEvent[]>([]);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [admin, setAdmin] = useState(false);
+  const [loadErr, setLoadErr] = useState("");
   const [open, setOpen] = useState<CalEvent | null>(null);
   const [adding, setAdding] = useState<{ day: number; from?: CalEvent } | null>(null);
 
@@ -36,12 +43,61 @@ function Schedule() {
   const depts = ["全部署", ...Array.from(new Set(members.map((m) => m.dept)))];
   const rows = members.filter((m) => dept === "全部署" || m.dept === dept);
 
+  const [tick, setTick] = useState(0);
+  const load = useCallback(() => setTick((t) => t + 1), []);
+  useEffect(() => {
+    fetch("/api/portal/schedule", { cache: "no-store" })
+      .then(async (r) => {
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || "読み込みに失敗しました");
+        setSaved(j.events || []);
+        setHidden(j.hiddenSeed || []);
+        setAdmin(!!j.admin);
+        setLoadErr("");
+      })
+      .catch((e) => setLoadErr(e instanceof Error ? e.message : "読み込みに失敗しました"));
+  }, [tick]);
+
+  const dayKeys = days.map(iso).join(",");
   const byCell = useMemo(() => {
+    const keys = dayKeys.split(",");
     const map: Record<string, CalEvent[]> = {};
-    for (const e of week === 0 ? events : []) (map[`${e.member}-${e.day}`] ||= []).push(e);
-    Object.values(map).forEach((l) => l.sort((a, b) => a.start.localeCompare(b.start)));
+    const shown: CalEvent[] = [
+      ...(week === 0 ? seed.filter((e) => !hidden.includes(e.id)) : []), // demo events: this week only
+      ...saved.flatMap((e) => {
+        const day = keys.indexOf(e.date);
+        if (day < 0) return [];
+        const ev: CalEvent = { id: e.id, member: e.member, day, start: e.start, end: e.end, title: e.title, type: e.type, place: e.place, allDay: e.allDay };
+        return [ev];
+      }),
+    ];
+    for (const e of shown) (map[`${e.member}-${e.day}`] ||= []).push(e);
+    Object.values(map).forEach((l) => l.sort((a, b) => (a.allDay ? "" : a.start).localeCompare(b.allDay ? "" : b.start)));
     return map;
-  }, [week, events]);
+  }, [week, saved, hidden, dayKeys]);
+
+  async function addEvent(e: CalEvent) {
+    const r = await fetch("/api/portal/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: e.title, type: e.type, start: e.start, end: e.end, allDay: e.allDay, place: e.place, date: iso(days[e.day]) }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return j.error || "保存に失敗しました";
+    setSaved((s) => [...s, j.event]);
+    setAdding(null);
+    return "";
+  }
+
+  async function removeEvent(e: CalEvent) {
+    if (!confirm(`「${e.title}」を削除しますか？\nこの操作は元に戻せません。`)) return;
+    const r = await fetch(`/api/portal/schedule?id=${encodeURIComponent(e.id)}`, { method: "DELETE" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(j.error || "削除に失敗しました"); return; }
+    setSaved((s) => s.filter((x) => x.id !== e.id));
+    if (seed.some((x) => x.id === e.id)) setHidden((h) => [...h, e.id]);
+    setOpen(null);
+  }
 
   const label = `${monday.getUTCFullYear()}年 ${md(days[0])}（月）〜 ${md(days[6])}（日）`;
 
@@ -133,13 +189,16 @@ function Schedule() {
           </tbody>
         </table>
       </div>
-      {week !== 0 && <p className="text-center text-xs text-muted">※ デモデータは今週分のみです</p>}
+      {loadErr && <p className="text-center text-sm font-bold text-kohaku">{loadErr}（<button onClick={load} className="underline">再読み込み</button>）</p>}
+      {week !== 0 && <p className="text-center text-xs text-muted">※ デモ用の予定は今週分のみ表示されます（追加した予定はどの週でも表示されます）</p>}
 
       {open && (
         <EventModal
           e={open}
           date={days[open.day]}
           isMine={open.member === ME_ID}
+          canDelete={open.member === ME_ID || admin}
+          onDelete={() => removeEvent(open)}
           onClose={() => setOpen(null)}
           onCopy={() => { setAdding({ day: open.day, from: open }); setOpen(null); }}
         />
@@ -151,7 +210,7 @@ function Schedule() {
           days={days}
           meId={ME_ID}
           onClose={() => setAdding(null)}
-          onAdd={(e) => { setEvents((es) => [...es, e]); setAdding(null); setWeek(0); }}
+          onAdd={addEvent}
         />
       )}
     </div>
@@ -166,7 +225,7 @@ function Modal({ onClose, children }: { onClose: () => void; children: React.Rea
   );
 }
 
-function EventModal({ e, date, isMine, onClose, onCopy }: { e: CalEvent; date: Date; isMine: boolean; onClose: () => void; onCopy: () => void }) {
+function EventModal({ e, date, isMine, canDelete, onDelete, onClose, onCopy }: { e: CalEvent; date: Date; isMine: boolean; canDelete: boolean; onDelete: () => void; onClose: () => void; onCopy: () => void }) {
   const m = memberById(e.member);
   return (
     <Modal onClose={onClose}>
@@ -181,6 +240,11 @@ function EventModal({ e, date, isMine, onClose, onCopy }: { e: CalEvent; date: D
         <div className="flex items-center gap-3"><Avatar member={m} size="h-6 w-6" /><dd>{m.name}（{m.dept}）</dd></div>
       </dl>
       <div className="mt-6 flex items-center justify-end gap-2 border-t border-line pt-4">
+        {canDelete && (
+          <button onClick={onDelete} className="mr-auto inline-flex items-center gap-1.5 rounded-full border border-kohaku/40 px-4 py-2 text-sm font-bold text-kohaku hover:bg-rose-50">
+            <Icon name="x" className="h-4 w-4" />削除
+          </button>
+        )}
         <button onClick={onClose} className="rounded-full px-4 py-2 text-sm text-muted hover:bg-steel">閉じる</button>
         <button onClick={onCopy} className="inline-flex items-center gap-1.5 rounded-full bg-ai px-5 py-2 text-sm font-bold text-white hover:bg-ai-deep">
           <Icon name="copy" className="h-4 w-4" />{isMine ? "別の日に複製" : "自分の予定にコピー"}
@@ -190,7 +254,9 @@ function EventModal({ e, date, isMine, onClose, onCopy }: { e: CalEvent; date: D
   );
 }
 
-function AddModal({ day, from, days, meId, onClose, onAdd }: { day: number; from?: CalEvent; meId: string; days: Date[]; onClose: () => void; onAdd: (e: CalEvent) => void }) {
+function AddModal({ day, from, days, meId, onClose, onAdd }: { day: number; from?: CalEvent; meId: string; days: Date[]; onClose: () => void; onAdd: (e: CalEvent) => Promise<string> }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   const [f, setF] = useState({
     day,
     start: from?.start ?? "10:00",
@@ -212,10 +278,14 @@ function AddModal({ day, from, days, meId, onClose, onAdd }: { day: number; from
       )}
       <form
         className="mt-4 space-y-3 text-sm"
-        onSubmit={(ev) => {
+        onSubmit={async (ev) => {
           ev.preventDefault();
-          if (!f.title.trim()) return;
-          onAdd({ id: `n${Date.now()}`, member: meId, ...f, allDay: f.allDay || undefined, place: f.place || undefined });
+          if (busy) return;
+          if (!f.title.trim()) { setErr("件名を入力してください"); return; }
+          if (!f.allDay && f.end <= f.start) { setErr("終了時間は開始時間より後にしてください"); return; }
+          setBusy(true);
+          setErr(await onAdd({ id: "", member: meId, ...f, allDay: f.allDay || undefined, place: f.place || undefined }));
+          setBusy(false);
         }}
       >
         <input autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="件名（例: 見積フォロー）" className="w-full rounded-lg border border-line px-3 py-2 outline-none focus:border-ai" />
@@ -236,9 +306,10 @@ function AddModal({ day, from, days, meId, onClose, onAdd }: { day: number; from
           ))}
         </div>
         <input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} placeholder="場所（任意）" className="w-full rounded-lg border border-line px-3 py-2 outline-none focus:border-ai" />
+        {err && <p className="text-xs font-bold text-kohaku">{err}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-muted hover:bg-steel">キャンセル</button>
-          <button className="rounded-full bg-ai px-5 py-2 font-bold text-white hover:bg-ai-deep">{from ? "コピーして追加" : "追加"}</button>
+          <button disabled={busy} className="rounded-full bg-ai px-5 py-2 font-bold text-white hover:bg-ai-deep disabled:opacity-50">{busy ? "保存中…" : from ? "コピーして追加" : "追加"}</button>
         </div>
       </form>
     </Modal>

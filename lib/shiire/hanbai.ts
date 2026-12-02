@@ -2,7 +2,7 @@ import "server-only";
 import { readR2Json, STOCK_KEY } from "@/lib/r2Json";
 import { transact } from "@/lib/r2Tx";
 import { getModelCodesForSlug, getProductBySlug } from "@/lib/inventory";
-import type { HanbaiRecord, HanbaiRequest } from "./types";
+import { isManual, type HanbaiRecord, type HanbaiRequest } from "./types";
 
 // Sales (販売・出荷) records: each one takes the shipped quantities OUT of the
 // homepage stock (R2 inventory/stock.json).
@@ -23,6 +23,14 @@ function check(req: HanbaiRequest) {
   if (!Array.isArray(req.lines) || req.lines.length === 0) throw new HanbaiError("商品がありません");
   if (req.lines.length > 200) throw new HanbaiError("1回の出荷は200行までです");
   for (const l of req.lines) {
+    if (isManual(l.slug)) {
+      // 手入力商品: must already be in stock (checked inside the transaction)
+      l.model = String(l.model ?? "").trim();
+      if (!l.model) throw new HanbaiError("手入力商品の品番がありません");
+      if (!Number.isInteger(l.qty) || l.qty < 1 || l.qty > 100000) throw new HanbaiError(`数量が不正です: ${l.model}`);
+      if (!Number.isFinite(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e9) throw new HanbaiError(`販売単価が不正です: ${l.model}`);
+      continue;
+    }
     const product = getProductBySlug(l.slug);
     if (!product) throw new HanbaiError(`商品が見つかりません: ${l.slug}`);
     const models = product.models ?? getModelCodesForSlug(l.slug);
@@ -42,8 +50,8 @@ export async function shipHanbai(req: HanbaiRequest, operator: { id: string; nam
   const stock = await tx.stock();
   const short: string[] = [];
   const lines = req.lines.map((l) => {
-    const product = getProductBySlug(l.slug)!;
     const item = stock.items.find((i) => i.slug === l.slug && i.model === l.model);
+    const product = isManual(l.slug) ? { name: item?.name || l.name || l.model, maker: item?.maker || l.maker || "" } : getProductBySlug(l.slug)!;
     const before = item?.stock ?? 0;
     if (l.qty > before) short.push(`${l.model || product.name}（在庫 ${before} / 注文 ${l.qty}）`);
     else item!.stock = before - l.qty;

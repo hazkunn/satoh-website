@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
     const staticSlugs = getItemSlugs();
     const allSlugs = [...staticSlugs];
     for (const item of data.items) {
+      if (item.slug === "manual") continue; // 手入力商品 (portal only, not catalogue products)
       if (!allSlugs.includes(item.slug)) allSlugs.push(item.slug);
     }
 

@@ -141,7 +141,7 @@ export default function ShiireHistory({ id, kind = "shiire" }: { id?: string; ki
                               {r.lines.map((l, i) => (
                                 <tr key={`${lineKey(l.slug, l.model)}${i}`} className="border-t border-line/70">
                                   <td className="py-1.5">
-                                    {!l.slug ? <span className="font-num font-bold">{l.model || "—"}</span> : <Link href={l.model ? `/inventory/${l.slug}/${encodeURIComponent(l.model)}` : `/inventory/${l.slug}`} target="_blank"
+                                    {!l.slug || l.slug === "manual" ? <span className="font-num font-bold">{l.model || "—"}</span> : <Link href={l.model ? `/inventory/${l.slug}/${encodeURIComponent(l.model)}` : `/inventory/${l.slug}`} target="_blank"
                                       className="inline-flex items-center gap-1 font-num font-bold text-ai hover:underline">
                                       {l.model || "—"}<Icon name="ext" className="h-3 w-3" />
                                     </Link>}

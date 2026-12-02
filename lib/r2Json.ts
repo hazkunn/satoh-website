@@ -83,6 +83,9 @@ export type StockItem = {
   slug: string;
   model: string;
   stock: number;
+  /** only for 手入力商品 (slug "manual"), which have no catalogue entry */
+  name?: string;
+  maker?: string;
 };
 
 export type StockData = {
@@ -121,6 +124,7 @@ export function normalizeStock(parsed: StockData): StockData {
   if (parsed.version < 2 || !parsed.items.every((i) => "model" in i)) {
     parsed.version = 2;
     parsed.items = parsed.items.map((i) => ({
+      ...i,
       slug: i.slug,
       model: (i as { model?: string }).model ?? "",
       stock: i.stock,

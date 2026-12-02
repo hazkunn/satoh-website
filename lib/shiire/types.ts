@@ -64,6 +64,11 @@ export const SUPPLIERS = [
 export const yen = (n: number) => `¥${Math.round(n).toLocaleString("ja-JP")}`;
 export const lineKey = (slug: string, model: string) => `${slug}::${model}`;
 
+/** 手入力商品: new items that are not in the homepage catalogue. They live in the
+ *  stock document under this slug, with 品番 as the model and their own name/maker. */
+export const MANUAL_SLUG = "manual";
+export const isManual = (slug: string) => slug === MANUAL_SLUG;
+
 // ── 販売（受注・出荷）: orders for customers that take goods OUT of stock ──
 
 export type HanbaiLine = {

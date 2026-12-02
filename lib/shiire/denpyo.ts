@@ -4,7 +4,7 @@ import { transact } from "@/lib/r2Tx";
 import { getModelCodesForSlug, getProductBySlug } from "@/lib/inventory";
 import { MasterError, setMitsumoriStatus } from "@/lib/master/store";
 import { rid } from "@/lib/master/types";
-import type { HanbaiRecord, ShiireInput, ShiireRecord, SlipLineInput, UriageInput } from "./types";
+import { isManual, type HanbaiRecord, type ShiireInput, type ShiireRecord, type SlipLineInput, type UriageInput } from "./types";
 
 // 売上入力 / 仕入入力 (like 機工マスター): one slip per sale or purchase, with free
 // (non-catalogue) lines allowed. Only lines marked fromStock move the homepage stock.
@@ -40,7 +40,10 @@ function cleanLines(raw: unknown, what: string) {
     let slug = opt(l?.slug, 120);
     let maker = s(l?.maker, 60), pname = name;
     const fromStock = !!l?.fromStock && !!slug;
-    if (slug) {
+    if (slug && isManual(slug)) {
+      // 手入力商品 (registered from the cart / 仕入入力, not in the catalogue)
+      if (!model) throw new MasterError(`手入力商品の品番を入力してください: ${label}`);
+    } else if (slug) {
       const p = getProductBySlug(slug);
       const models = p ? p.models ?? getModelCodesForSlug(slug) : [];
       if (!p || (models.length ? !models.includes(model) : model !== "")) {
@@ -77,6 +80,7 @@ export async function saveUriage(b: UriageInput, op: { id: string; name: string 
     if (l.fromStock && stock) {
       const item = stock.items.find((i) => i.slug === l.slug && i.model === l.model);
       const before = item?.stock ?? 0;
+      if (isManual(l.slug) && item) { line.name = line.name || item.name || l.model; line.maker = line.maker || item.maker || ""; }
       if (l.qty > before) short.push(`${l.model || l.name}（在庫 ${before} / 売上 ${l.qty}）`);
       else item!.stock = before - l.qty;
       line.before = before; line.after = before - l.qty;
@@ -143,6 +147,7 @@ export async function saveShiireSlip(b: ShiireInput, op: { id: string; name: str
     if (l.fromStock && stock) {
       let item = stock.items.find((i) => i.slug === l.slug && i.model === l.model);
       if (!item) { item = { slug: l.slug, model: l.model, stock: 0 }; stock.items.push(item); }
+      if (isManual(l.slug)) { item.name = item.name || l.name || l.model; item.maker = item.maker || l.maker; }
       line.before = item.stock; item.stock += l.qty; line.after = item.stock;
     }
     return line;
@@ -178,7 +183,7 @@ export async function cancelSlip(id: string, op: { name: string }) {
     const short: string[] = [];
     for (const l of moved) {
       let item = stock.items.find((i) => i.slug === l.slug && i.model === l.model);
-      if (!item) { item = { slug: l.slug, model: l.model, stock: 0 }; stock.items.push(item); }
+      if (!item) { item = { slug: l.slug, model: l.model, stock: 0, ...(isManual(l.slug) ? { name: l.name, maker: l.maker } : {}) }; stock.items.push(item); }
       if (isSo) item.stock += l.qty;
       else if (item.stock < l.qty) short.push(`${l.model || l.name}（在庫 ${item.stock}）`);
       else item.stock -= l.qty;
