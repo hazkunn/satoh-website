@@ -63,10 +63,10 @@ const STORE = "satoh_trade_cart_v2";
 function toSlip(mode: Mode, r: ShiireRecord | HanbaiRecord): Slip {
   if (mode === "shiire") {
     const s = r as ShiireRecord;
-    return { id: s.id, party: s.supplier, date: s.deliveredOn, total: s.total, lines: s.lines.map((l) => ({ ...l, price: l.unitCost })) };
+    return { id: s.id, party: s.supplier, date: s.deliveredOn, total: s.total, lines: s.lines.map((l) => ({ ...l, before: l.before ?? 0, after: l.after ?? 0, price: l.unitCost })) };
   }
   const h = r as HanbaiRecord;
-  return { id: h.id, party: h.customer, date: h.shipDate, total: h.total, lines: h.lines.map((l) => ({ ...l, price: l.unitPrice })) };
+  return { id: h.id, party: h.customer, date: h.shipDate, total: h.total, lines: h.lines.map((l) => ({ ...l, before: l.before ?? 0, after: l.after ?? 0, price: l.unitPrice })) };
 }
 
 export default function ShiireMode({ children }: { children: React.ReactNode }) {

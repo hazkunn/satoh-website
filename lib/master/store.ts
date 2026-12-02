@@ -198,3 +198,12 @@ export async function deleteMitsumori(id: string) {
   doc.items = doc.items.filter((m) => m.id !== id);
   await writeR2Json(K_MITSU, doc);
 }
+
+export async function setMitsumoriStatus(id: string, status: Mitsumori["status"], salesId?: string) {
+  const doc = await readR2Json<MitsuDoc>(K_MITSU, { version: 1, items: [] });
+  const m = doc.items.find((x) => x.id === id);
+  if (!m) return;
+  m.status = status; m.updatedAt = now();
+  if (salesId) m.salesIds = [...new Set([...(m.salesIds || []), salesId])];
+  await writeR2Json(K_MITSU, doc);
+}

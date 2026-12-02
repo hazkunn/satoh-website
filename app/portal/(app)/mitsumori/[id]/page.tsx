@@ -99,6 +99,12 @@ function Editor() {
     w.location.href = `/portal/print/mitsumori/${saved.id}?${query}`;
   };
 
+  // 受注: carry the quote (原価・仕入先 included) into a 売上伝票
+  const toUriage = async () => {
+    const saved = dirty || isNew ? await save() : (m as Mitsumori);
+    if (saved) router.push(`/portal/denpyo/new?from=${saved.id}`);
+  };
+
   const allLines = m?.lines;
   const t = useMemo(() => totals({ lines: allLines || [] }), [allLines]);
 
@@ -177,6 +183,9 @@ function Editor() {
             {isNew ? "新規見積" : m.id}
             {m.status && <span className={`rounded px-2 py-0.5 text-sm ${STATUS_STYLE[m.status]}`}>{m.status}</span>}
           </h1>
+          {!!m.salesIds?.length && (
+            <p className="mt-1 text-xs text-muted">売上伝票：{m.salesIds.map((x) => <Link key={x} href={`/portal/denpyo/${x}`} className="mr-2 font-num font-bold text-ai hover:underline">{x}</Link>)}</p>
+          )}
         </div>
         {!isNew && <button onClick={remove} className="text-sm text-muted hover:text-kohaku">削除</button>}
       </div>
@@ -350,6 +359,7 @@ function Editor() {
           {msg && <p className={`text-sm ${msg.ok ? "text-emerald-700" : "text-kohaku"}`}>{msg.text}</p>}
           {dirty && !msg && <p className="text-sm text-amber-700">未保存の変更があります</p>}
           <span className="ml-auto text-sm">見積金額 <b className="font-num text-lg">{yen(t.sub)}</b><span className="text-xs text-muted">（税抜）</span></span>
+          <button onClick={toUriage} disabled={busy || !lines.length} title="この見積の明細（原価・仕入先つき）で売上伝票を作成" className="rounded-full border border-emerald-600 px-5 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-40">受注 → 売上入力</button>
           <button onClick={save} disabled={busy || (!dirty && !isNew)} className="rounded-full bg-ai px-8 py-2.5 text-sm font-bold text-white hover:bg-ai-deep disabled:opacity-40">{busy ? "保存中…" : "保存"}</button>
         </div>
       </div>

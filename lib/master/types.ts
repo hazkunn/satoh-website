@@ -95,6 +95,7 @@ export type Mitsumori = {
   replyBy?: string; // 見積依頼の回答期限
   note?: string;
   lines: MitsumoriLine[];
+  salesIds?: string[]; // 受注 → 売上伝票 (SO-...)
   operatorId: string;
   operatorName: string;
   createdAt: string;

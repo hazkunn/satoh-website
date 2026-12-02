@@ -6,6 +6,7 @@ import { lastCost, lastPrice, margin, products, yen, type Product } from "@/lib/
 import { Icon } from "@/components/portal/ui";
 import Link from "next/link";
 import ShiireHistory from "@/components/shiire/ShiireHistory";
+import Jisseki from "@/components/shiire/Jisseki";
 
 export default function KikouPage() {
   return (
@@ -19,7 +20,8 @@ function Kikou() {
   const params = useSearchParams();
   const router = useRouter();
   const code = params.get("code");
-  const tab = params.get("tab") === "shiire" ? "shiire" : "hanbai";
+  const t = params.get("tab");
+  const tab = t === "shiire" || t === "jisseki" ? t : "hanbai";
   const selected = products.find((p) => p.code === code) || null;
   const go = (q: string) => router.replace(`/portal/kikou${q}`, { scroll: false });
 
@@ -34,25 +36,25 @@ function Kikou() {
           <Link href="/portal/mitsumori/new" className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-5 py-2.5 text-sm font-bold hover:border-ai">
             <Icon name="doc" className="h-4 w-4" />新規見積
           </Link>
-          <Link href="/inventory?hanbai=1" className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
-            <Icon name="plus" className="h-4 w-4" />新規売上（出荷）
+          <Link href="/portal/denpyo/new?kind=uriage" className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
+            <Icon name="plus" className="h-4 w-4" />売上入力
           </Link>
-          <Link href="/inventory?shiire=1" className="inline-flex items-center gap-2 rounded-full bg-ai px-5 py-2.5 text-sm font-bold text-white hover:bg-ai-deep">
-            <Icon name="plus" className="h-4 w-4" />新規仕入（入庫）
+          <Link href="/portal/denpyo/new?kind=shiire" className="inline-flex items-center gap-2 rounded-full bg-ai px-5 py-2.5 text-sm font-bold text-white hover:bg-ai-deep">
+            <Icon name="plus" className="h-4 w-4" />仕入入力
           </Link>
         </div>
       </div>
 
       <div className="flex gap-1 rounded-xl border border-line bg-white p-1">
-        {([["hanbai", "売上"], ["shiire", "仕入"]] as const).map(([k, l]) => (
-          <button key={k} onClick={() => go(k === "shiire" ? "?tab=shiire" : "")}
-            className={`flex-1 rounded-lg py-2.5 text-sm font-bold transition ${tab === k ? (k === "hanbai" ? "bg-emerald-700 text-white" : "bg-ai text-white") : "text-muted hover:bg-steel"}`}>{l}</button>
+        {([["hanbai", "売上"], ["shiire", "仕入"], ["jisseki", "実績（月計）"]] as const).map(([k, l]) => (
+          <button key={k} onClick={() => go(k === "hanbai" ? "" : `?tab=${k}`)}
+            className={`flex-1 rounded-lg py-2.5 text-sm font-bold transition ${tab === k ? (k === "hanbai" ? "bg-emerald-700 text-white" : k === "shiire" ? "bg-ai text-white" : "bg-ink text-white") : "text-muted hover:bg-steel"}`}>{l}</button>
         ))}
       </div>
 
-      <ShiireHistory key={tab} id={tab} kind={tab} />
+      {tab === "jisseki" ? <Jisseki /> : <ShiireHistory key={tab} id={tab} kind={tab} />}
 
-      {selected && <Drawer p={selected} onClose={() => go(tab === "shiire" ? "?tab=shiire" : "")} />}
+      {selected && <Drawer p={selected} onClose={() => go(tab === "hanbai" ? "" : `?tab=${tab}`)} />}
     </div>
   );
 }
