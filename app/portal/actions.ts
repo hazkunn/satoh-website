@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createSession, deleteSession, getSession } from "@/lib/portal/session";
 import { memberById } from "@/lib/portal/data";
+import { txMessage } from "@/lib/r2Tx";
 import { changePassword, checkLogin, checkNewPw, isAdmin, issueTemp, loginIdOf, setDemoMode, unlock } from "@/lib/portal/auth";
 
 export type LoginState = { error?: string } | undefined;
@@ -19,6 +20,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   try {
     r = await checkLogin(id, password);
   } catch (e) {
+    if (txMessage(e)) return { error: txMessage(e)! };
     console.error("[portal/login]", e);
     return { error: "ログイン処理に失敗しました（データに接続できません）。しばらくしてから再度お試しください。" };
   }
@@ -46,6 +48,7 @@ export async function changeMyPassword(_prev: PwState, form: FormData): Promise<
     if ("error" in r) return { error: r.error };
     await createSession(s.memberId, { pv: r.pv });
   } catch (e) {
+    if (txMessage(e)) return { error: txMessage(e)! };
     console.error("[portal/password]", e);
     return { error: "変更に失敗しました（データに接続できません）" };
   }
@@ -82,6 +85,7 @@ export async function adminAction(_prev: AdminState, form: FormData): Promise<Ad
       return { msg: `${m.name} さんのロックを解除しました` };
     }
   } catch (e) {
+    if (txMessage(e)) return { error: txMessage(e)! };
     console.error("[portal/admin]", e);
     return { error: "処理に失敗しました（データに接続できません）" };
   }

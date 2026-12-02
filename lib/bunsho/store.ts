@@ -1,5 +1,6 @@
 import "server-only";
-import { readR2Json, writeR2Json } from "@/lib/r2Json";
+import { readR2Json } from "@/lib/r2Json";
+import { transact } from "@/lib/r2Tx";
 import { deleteFromR2 } from "@/lib/r2";
 import { MasterError } from "@/lib/master/store";
 import { files as demoFiles, reports as demoReports, memberById } from "@/lib/portal/data";
@@ -35,16 +36,17 @@ function seed(): BunshoDoc {
 export async function readDoc(): Promise<BunshoDoc> {
   const d = await readR2Json<BunshoDoc | null>(K, null);
   if (d) return d;
-  const fresh = seed();
-  await writeR2Json(K, fresh);
-  return fresh;
+  return mutate((x) => x); // first use: seed it (safely, in case two people open it at once)
 }
 
-async function mutate<T>(fn: (d: BunshoDoc) => T): Promise<T> {
-  const d = await readDoc();
-  const out = fn(d);
-  await writeR2Json(K, d);
-  return out;
+// Every change runs as one locked read-modify-write (lib/r2Tx.ts), so parallel saves can't erase each other.
+function mutate<T>(fn: (d: BunshoDoc) => T): Promise<T> {
+  return transact("bunsho", async (tx) => {
+    const d = (await tx.read<BunshoDoc | null>(K, null)) || seed();
+    const out = fn(d);
+    tx.write(K, d);
+    return out;
+  });
 }
 
 const findReport = (d: BunshoDoc, id: string) => {

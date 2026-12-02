@@ -1,5 +1,6 @@
 import "server-only";
-import { readR2Json, writeR2Json, readStockJson, writeStockJson } from "@/lib/r2Json";
+import { readR2Json, STOCK_KEY } from "@/lib/r2Json";
+import { transact } from "@/lib/r2Tx";
 import { getModelCodesForSlug, getProductBySlug } from "@/lib/inventory";
 import type { ShiireRecord, ShiireRequest } from "./types";
 
@@ -35,7 +36,9 @@ function check(req: ShiireRequest) {
 export async function receiveShiire(req: ShiireRequest, operator: { id: string; name: string }): Promise<ShiireRecord> {
   check(req);
 
-  const stock = await readStockJson();
+  // stock + log in one all-or-nothing save (lib/r2Tx.ts)
+  return transact("money", async (tx) => {
+  const stock = await tx.stock();
   const lines = req.lines.map((l) => {
     const product = getProductBySlug(l.slug)!;
     let item = stock.items.find((i) => i.slug === l.slug && i.model === l.model);
@@ -52,9 +55,10 @@ export async function receiveShiire(req: ShiireRequest, operator: { id: string; 
   });
   stock.updatedAt = new Date().toISOString();
 
-  const doc = await readR2Json<Doc>(KEY, { version: 1, records: [] });
+  const doc = await tx.read<Doc>(KEY, { version: 1, records: [] });
   const day = req.deliveredOn.replaceAll("-", "");
-  const seq = doc.records.filter((r) => r.id.startsWith(`PO-${day}-`)).length + 1;
+  // max+1 (not count+1): stays unique even if a record is ever removed
+  const seq = Math.max(0, ...doc.records.filter((r) => r.id.startsWith(`PO-${day}-`)).map((r) => Number(r.id.slice(-3)) || 0)) + 1;
   const record: ShiireRecord = {
     id: `PO-${day}-${String(seq).padStart(3, "0")}`,
     createdAt: new Date().toISOString(),
@@ -68,9 +72,9 @@ export async function receiveShiire(req: ShiireRequest, operator: { id: string; 
     total: lines.reduce((s, l) => s + l.qty * l.unitCost, 0),
   };
 
-  // Stock first: it is what the homepage shows. The log is written right after.
-  await writeStockJson(stock);
+  tx.write(STOCK_KEY, stock);
   doc.records.unshift(record);
-  await writeR2Json(KEY, doc);
+  tx.write(KEY, doc);
   return record;
+  });
 }

@@ -22,7 +22,9 @@ const NoSuchKeyErrorNames = new Set(["NoSuchKey", "NotFound"]);
 //      This is the recommended stable transport for Node serverless (not fetch).
 // WARNING: Do NOT remove the requestHandler below. A bare S3Client regresses
 // production to "SSL alert number 40" again — this happened with commit 9718b56.
-function getR2Client() {
+let cached: S3Client | null = null;
+export function getR2Client() {
+  if (cached) return cached;
   const accountId = process.env.R2_ACCOUNT_ID;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
@@ -47,7 +49,7 @@ function getR2Client() {
     socketTimeout: 10000,
   });
 
-  return new S3Client({
+  cached = new S3Client({
     region: "auto",
     endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
     credentials: {
@@ -58,6 +60,7 @@ function getR2Client() {
     retryMode: "standard",
     maxAttempts: 3,
   });
+  return cached;
 }
 
 export const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME || "satoh-website";
@@ -110,8 +113,11 @@ export async function readStockJson(): Promise<StockData> {
     throw err;
   }
 
-  const parsed = JSON.parse(body) as StockData;
-  // Normalize v1 (slug-only) → v2 by defaulting missing model to ""
+  return normalizeStock(JSON.parse(body) as StockData);
+}
+
+/** Normalize v1 (slug-only) → v2 by defaulting missing model to "". */
+export function normalizeStock(parsed: StockData): StockData {
   if (parsed.version < 2 || !parsed.items.every((i) => "model" in i)) {
     parsed.version = 2;
     parsed.items = parsed.items.map((i) => ({

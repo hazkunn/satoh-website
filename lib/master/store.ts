@@ -1,5 +1,6 @@
 import "server-only";
-import { readR2Json, writeR2Json } from "@/lib/r2Json";
+import { readR2Json } from "@/lib/r2Json";
+import { transact, updateJson, type Tx } from "@/lib/r2Tx";
 import { MITSUMORI_STATUSES, UNITS, rid, type Contact, type Mitsumori, type Tanka, type Torihiki, type TorihikiKind } from "./types";
 
 // Master data for the portal, stored as JSON documents in R2 next to the stock file.
@@ -56,12 +57,19 @@ function seed(): Torihiki[] {
 
 type ToriDoc = { version: 1; items: Torihiki[] };
 
+// all master saves go through lib/r2Tx.ts (lock group "money"), so parallel saves can't erase each other
+async function toriItems(tx: Tx): Promise<Torihiki[]> {
+  const doc = await tx.read<ToriDoc | null>(K_TORI, null);
+  if (doc) return doc.items;
+  const items = seed();
+  tx.write(K_TORI, { version: 1, items });
+  return items;
+}
+
 export async function listTorihiki(): Promise<Torihiki[]> {
   const doc = await readR2Json<ToriDoc | null>(K_TORI, null);
   if (doc) return doc.items;
-  const items = seed();
-  await writeR2Json(K_TORI, { version: 1, items });
-  return items;
+  return transact("money", toriItems);
 }
 
 const KINDS: TorihikiKind[] = ["得意先", "仕入先", "得意先・仕入先"];
@@ -83,7 +91,8 @@ function cleanTorihiki(b: Partial<Torihiki>): Omit<Torihiki, "code" | "updatedAt
 /** Create (no code) or update (existing code) a company. */
 export async function saveTorihiki(b: Partial<Torihiki>): Promise<Torihiki> {
   const data = cleanTorihiki(b);
-  const items = await listTorihiki();
+  return transact("money", async (tx) => {
+  const items = await toriItems(tx);
   let code = s(b.code, 8);
   const i = code ? items.findIndex((t) => t.code === code) : -1;
   if (code && i < 0) throw new MasterError("取引先が見つかりません");
@@ -95,15 +104,18 @@ export async function saveTorihiki(b: Partial<Torihiki>): Promise<Torihiki> {
   }
   const rec: Torihiki = { ...data, code, updatedAt: now() };
   if (i >= 0) items[i] = rec; else items.push(rec);
-  await writeR2Json(K_TORI, { version: 1, items });
+  tx.write(K_TORI, { version: 1, items });
   return rec;
+  });
 }
 
 export async function deleteTorihiki(code: string) {
-  const items = await listTorihiki();
-  const next = items.filter((t) => t.code !== code);
-  if (next.length === items.length) throw new MasterError("取引先が見つかりません");
-  await writeR2Json(K_TORI, { version: 1, items: next });
+  await transact("money", async (tx) => {
+    const items = await toriItems(tx);
+    const next = items.filter((t) => t.code !== code);
+    if (next.length === items.length) throw new MasterError("取引先が見つかりません");
+    tx.write(K_TORI, { version: 1, items: next });
+  });
 }
 
 // ── 得意先別単価 ──────────────────────────────────────
@@ -124,19 +136,19 @@ export async function saveTanka(b: Partial<Tanka>, by: string): Promise<Tanka> {
   if (!model) throw new MasterError("品番を入力してください");
   if (price === undefined) throw new MasterError("単価が不正です");
   const validFrom = DATE.test(b.validFrom || "") ? b.validFrom! : todayJst();
-  const doc = await readR2Json<TankaDoc>(K_TANKA, { version: 1, items: [] });
+  return updateJson<TankaDoc, Tanka>("money", K_TANKA, { version: 1, items: [] }, (doc) => {
   const i = doc.items.findIndex((t) => (b.id && t.id === b.id) || (t.customerCode === customerCode && t.model === model));
   const rec: Tanka = { id: i >= 0 ? doc.items[i].id : rid(), customerCode, slug: opt(b.slug, 120), model, name: s(b.name, 120), maker: s(b.maker, 60),
     price, unit: opt(b.unit, 10), validFrom, note: opt(b.note, 300), updatedBy: by, updatedAt: now() };
   if (i >= 0) doc.items[i] = rec; else doc.items.push(rec);
-  await writeR2Json(K_TANKA, doc);
   return rec;
+  });
 }
 
 export async function deleteTanka(id: string) {
-  const doc = await readR2Json<TankaDoc>(K_TANKA, { version: 1, items: [] });
-  doc.items = doc.items.filter((t) => t.id !== id);
-  await writeR2Json(K_TANKA, doc);
+  await updateJson<TankaDoc, void>("money", K_TANKA, { version: 1, items: [] }, (doc) => {
+    doc.items = doc.items.filter((t) => t.id !== id);
+  });
 }
 
 // ── 見積 ──────────────────────────────────────────────
@@ -176,7 +188,7 @@ function cleanMitsumori(b: Partial<Mitsumori>) {
 
 export async function saveMitsumori(b: Partial<Mitsumori>, op: { id: string; name: string }): Promise<Mitsumori> {
   const data = cleanMitsumori(b);
-  const doc = await readR2Json<MitsuDoc>(K_MITSU, { version: 1, items: [] });
+  return updateJson<MitsuDoc, Mitsumori>("money", K_MITSU, { version: 1, items: [] }, (doc) => {
   const i = b.id ? doc.items.findIndex((m) => m.id === b.id) : -1;
   if (b.id && i < 0) throw new MasterError("見積が見つかりません");
   let rec: Mitsumori;
@@ -185,25 +197,29 @@ export async function saveMitsumori(b: Partial<Mitsumori>, op: { id: string; nam
     doc.items[i] = rec;
   } else {
     const day = todayJst().replaceAll("-", "");
-    const seq = doc.items.filter((m) => m.id.startsWith(`Q-${day}-`)).length + 1;
+    // max+1 (not count+1): a deleted quote must not let its number be reused
+    const seq = Math.max(0, ...doc.items.filter((m) => m.id.startsWith(`Q-${day}-`)).map((m) => Number(m.id.slice(-3)) || 0)) + 1;
     rec = { ...data, id: `Q-${day}-${String(seq).padStart(3, "0")}`, operatorId: op.id, operatorName: op.name, createdAt: now(), updatedAt: now() };
     doc.items.unshift(rec);
   }
-  await writeR2Json(K_MITSU, doc);
   return rec;
+  });
 }
 
 export async function deleteMitsumori(id: string) {
-  const doc = await readR2Json<MitsuDoc>(K_MITSU, { version: 1, items: [] });
-  doc.items = doc.items.filter((m) => m.id !== id);
-  await writeR2Json(K_MITSU, doc);
+  await updateJson<MitsuDoc, void>("money", K_MITSU, { version: 1, items: [] }, (doc) => {
+    doc.items = doc.items.filter((m) => m.id !== id);
+  });
 }
 
+/** Called inside 売上入力's transaction too: then it joins it (same lock, same commit). */
 export async function setMitsumoriStatus(id: string, status: Mitsumori["status"], salesId?: string) {
-  const doc = await readR2Json<MitsuDoc>(K_MITSU, { version: 1, items: [] });
-  const m = doc.items.find((x) => x.id === id);
-  if (!m) return;
-  m.status = status; m.updatedAt = now();
-  if (salesId) m.salesIds = [...new Set([...(m.salesIds || []), salesId])];
-  await writeR2Json(K_MITSU, doc);
+  await transact("money", async (tx) => {
+    const doc = await tx.read<MitsuDoc>(K_MITSU, { version: 1, items: [] });
+    const m = doc.items.find((x) => x.id === id);
+    if (!m) return;
+    m.status = status; m.updatedAt = now();
+    if (salesId) m.salesIds = [...new Set([...(m.salesIds || []), salesId])];
+    tx.write(K_MITSU, doc);
+  });
 }

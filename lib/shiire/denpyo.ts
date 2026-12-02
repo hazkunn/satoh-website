@@ -1,5 +1,6 @@
 import "server-only";
-import { readR2Json, writeR2Json, readStockJson, writeStockJson } from "@/lib/r2Json";
+import { readR2Json, STOCK_KEY } from "@/lib/r2Json";
+import { transact } from "@/lib/r2Tx";
 import { getModelCodesForSlug, getProductBySlug } from "@/lib/inventory";
 import { MasterError, setMitsumoriStatus } from "@/lib/master/store";
 import { rid } from "@/lib/master/types";
@@ -65,8 +66,10 @@ export async function saveUriage(b: UriageInput, op: { id: string; name: string 
   if (!DATE.test(b?.shipDate || "")) throw new MasterError("売上日が不正です");
   const lines = cleanLines(b.lines, "売単価");
 
+  // one all-or-nothing save: stock + 売上 + 同時仕入 + 見積 status (lib/r2Tx.ts)
+  return transact("money", async (tx) => {
   const stockLines = lines.filter((l) => l.fromStock);
-  const stock = stockLines.length ? await readStockJson() : null;
+  const stock = stockLines.length ? await tx.stock() : null;
   const short: string[] = [];
   const outLines = lines.map((l) => {
     const { price, ...rest } = l;
@@ -82,8 +85,8 @@ export async function saveUriage(b: UriageInput, op: { id: string; name: string 
   });
   if (short.length) throw new MasterError(`在庫が足りません：${short.join("、")}（直送・取寄なら「在庫」のチェックを外してください）`);
 
-  const so = await readR2Json<SoDoc>(K_SO, { version: 1, records: [] });
-  const po = await readR2Json<PoDoc>(K_PO, { version: 1, records: [] });
+  const so = await tx.read<SoDoc>(K_SO, { version: 1, records: [] });
+  const po = await tx.read<PoDoc>(K_PO, { version: 1, records: [] });
   const id = nextId("SO", b.shipDate, so.records.map((r) => r.id));
 
   // 売上仕入同時: one 仕入伝票 per supplier for direct/ordered lines that have a 原価
@@ -114,12 +117,14 @@ export async function saveUriage(b: UriageInput, op: { id: string; name: string 
     linkedPo: pos.length ? pos.map((p) => p.id) : undefined,
   };
 
-  if (stock) { stock.updatedAt = now(); await writeStockJson(stock); }
+  if (stock) { stock.updatedAt = now(); tx.write(STOCK_KEY, stock); }
   so.records.unshift(record);
-  await writeR2Json(K_SO, so);
-  if (pos.length) { po.records.unshift(...pos); await writeR2Json(K_PO, po); }
+  tx.write(K_SO, so);
+  if (pos.length) { po.records.unshift(...pos); tx.write(K_PO, po); }
+  // joins this transaction; a missing/unknown 見積 must not block the sale
   if (record.mitsumoriId) await setMitsumoriStatus(record.mitsumoriId, "受注", record.id).catch(() => {});
   return { record, purchases: pos };
+  });
 }
 
 /** 仕入入力: save one purchase slip. Lines marked fromStock are added to the stock (入庫). */
@@ -129,7 +134,8 @@ export async function saveShiireSlip(b: ShiireInput, op: { id: string; name: str
   if (!DATE.test(b?.deliveredOn || "")) throw new MasterError("仕入日が不正です");
   const lines = cleanLines(b.lines, "仕入単価");
 
-  const stock = lines.some((l) => l.fromStock) ? await readStockJson() : null;
+  return transact("money", async (tx) => {
+  const stock = lines.some((l) => l.fromStock) ? await tx.stock() : null;
   const outLines = lines.map((l) => {
     const { price, cost: _c, supplierCode: _sc, supplierName: _sn, ...rest } = l;
     void _c; void _sc; void _sn;
@@ -142,30 +148,32 @@ export async function saveShiireSlip(b: ShiireInput, op: { id: string; name: str
     return line;
   });
 
-  const po = await readR2Json<PoDoc>(K_PO, { version: 1, records: [] });
+  const po = await tx.read<PoDoc>(K_PO, { version: 1, records: [] });
   const record: ShiireRecord = {
     id: nextId("PO", b.deliveredOn, po.records.map((r) => r.id)), createdAt: now(), deliveredOn: b.deliveredOn,
     operatorId: op.id, operatorName: op.name, supplier, supplierCode: opt(b.supplierCode, 8), slipNo: opt(b.slipNo, 40),
     note: opt(b.note, 500), status: "有効", lines: outLines, total: Math.round(outLines.reduce((t, l) => t + l.qty * l.unitCost, 0)),
   };
-  if (stock) { stock.updatedAt = now(); await writeStockJson(stock); }
+  if (stock) { stock.updatedAt = now(); tx.write(STOCK_KEY, stock); }
   po.records.unshift(record);
-  await writeR2Json(K_PO, po);
+  tx.write(K_PO, po);
   return { record };
+  });
 }
 
 /** 伝票取消: mark a slip cancelled and undo its stock movement (a 売上 also cancels its 同時仕入). */
 export async function cancelSlip(id: string, op: { name: string }) {
   const isSo = id.startsWith("SO-");
   if (!isSo && !id.startsWith("PO-")) throw new MasterError("伝票番号が不正です");
-  const so = await readR2Json<SoDoc>(K_SO, { version: 1, records: [] });
-  const po = await readR2Json<PoDoc>(K_PO, { version: 1, records: [] });
+  return transact("money", async (tx) => {
+  const so = await tx.read<SoDoc>(K_SO, { version: 1, records: [] });
+  const po = await tx.read<PoDoc>(K_PO, { version: 1, records: [] });
   const rec = isSo ? so.records.find((r) => r.id === id) : po.records.find((r) => r.id === id);
   if (!rec) throw new MasterError("伝票が見つかりません");
   if (rec.status === "取消") throw new MasterError("この伝票はすでに取消済みです");
 
   const moved = rec.lines.filter((l) => l.before !== undefined && l.after !== undefined);
-  const stock = moved.length ? await readStockJson() : null;
+  const stock = moved.length ? await tx.stock() : null;
   if (stock) {
     const short: string[] = [];
     for (const l of moved) {
@@ -183,10 +191,11 @@ export async function cancelSlip(id: string, op: { name: string }) {
   const linked = isSo ? ((rec as HanbaiRecord).linkedPo || []) : [];
   for (const pid of linked) { const p = po.records.find((r) => r.id === pid); if (p && p.status !== "取消") mark(p); }
 
-  if (stock) await writeStockJson(stock);
-  if (isSo) await writeR2Json(K_SO, so);
-  if (!isSo || linked.length) await writeR2Json(K_PO, po);
+  if (stock) tx.write(STOCK_KEY, stock);
+  if (isSo) tx.write(K_SO, so);
+  if (!isSo || linked.length) tx.write(K_PO, po);
   return { ok: true, cancelled: [id, ...linked] };
+  });
 }
 
 export async function getSlip(id: string) {

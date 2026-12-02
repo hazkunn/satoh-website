@@ -1,7 +1,8 @@
 import "server-only";
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { readR2Json, writeR2Json } from "@/lib/r2Json";
+import { readR2Json } from "@/lib/r2Json";
+import { transact, type Tx } from "@/lib/r2Tx";
 import { accounts, ADMIN_IDS } from "./accounts";
 
 // Portal login data in R2 portal/auth.json.
@@ -25,17 +26,25 @@ export type AuthDoc = {
 let cache: { doc: AuthDoc; t: number } | null = null;
 const TTL = 20_000;
 
+const norm = (d: Partial<AuthDoc> | null): AuthDoc => ({ demoMode: d?.demoMode ?? true, users: d?.users ?? {}, fails: d?.fails ?? {} });
+
 export async function readAuth(fresh = false): Promise<AuthDoc> {
   if (!fresh && cache && Date.now() - cache.t < TTL) return cache.doc;
-  const d = await readR2Json<Partial<AuthDoc> | null>(K, null);
-  const doc: AuthDoc = { demoMode: d?.demoMode ?? true, users: d?.users ?? {}, fails: d?.fails ?? {} };
+  const doc = norm(await readR2Json<Partial<AuthDoc> | null>(K, null));
   cache = { doc, t: Date.now() };
   return doc;
 }
 
-async function writeAuth(doc: AuthDoc) {
-  await writeR2Json(K, doc);
-  cache = { doc, t: Date.now() };
+// Every change is one locked read-modify-write (lib/r2Tx.ts): two logins / admin actions
+// at the same moment can't erase each other (e.g. a new password lost to a fail counter).
+function withAuth<T>(fn: (doc: AuthDoc, save: () => void, tx: Tx) => Promise<T>): Promise<T> {
+  return transact("auth", async (tx) => {
+    const doc = norm(await tx.read<Partial<AuthDoc> | null>(K, null));
+    let dirty = false;
+    const out = await fn(doc, () => { dirty = true; }, tx);
+    if (dirty) { tx.write(K, doc); cache = null; }
+    return out;
+  });
 }
 
 async function hashPw(pw: string, salt: Buffer) {
@@ -63,7 +72,7 @@ export type LoginResult =
 const BAD = "ログインIDまたはパスワードが正しくありません";
 
 export async function checkLogin(loginId: string, pw: string): Promise<LoginResult> {
-  const doc = await readAuth(true);
+  return withAuth(async (doc, save) => {
   const now = Date.now();
   const f = doc.fails[loginId];
   if (f?.until && f.until > now) {
@@ -77,7 +86,7 @@ export async function checkLogin(loginId: string, pw: string): Promise<LoginResu
   else if (memberId && !u && doc.demoMode && pw === DEMO_PASSWORD) res = { ok: true, memberId, demo: true, pv: 0, temp: false };
 
   if (res) {
-    if (f) { delete doc.fails[loginId]; await writeAuth(doc); }
+    if (f) { delete doc.fails[loginId]; save(); }
     return res;
   }
   // count misses only for real IDs so random IDs can't bloat the file
@@ -86,13 +95,14 @@ export async function checkLogin(loginId: string, pw: string): Promise<LoginResu
     cur.n += 1;
     if (cur.n >= MAX_FAILS) cur.until = now + LOCK_MS;
     doc.fails[loginId] = cur;
-    await writeAuth(doc);
+    save();
     if (cur.until) return { ok: false, error: `パスワードを${MAX_FAILS}回間違えたため、15分間ロックしました。` };
   }
   if (memberId && !u && !doc.demoMode) {
     return { ok: false, error: "このIDはまだパスワードが発行されていません。管理者に仮パスワードの発行を依頼してください。" };
   }
   return { ok: false, error: BAD };
+  });
 }
 
 /** Is a session cookie (already signature-checked) still valid against the current auth data? */
@@ -114,29 +124,31 @@ export function checkNewPw(pw: string, confirm: string) {
 
 /** Change my own password. `current` is required when I already have a personal (non-temp) one. */
 export async function changePassword(memberId: string, current: string, next: string) {
-  const doc = await readAuth(true);
+  return withAuth(async (doc, save) => {
   const u = doc.users[memberId];
   if (u && !u.temp && !(await matches(u, current))) return { error: "現在のパスワードが正しくありません" };
   if (u && (await matches(u, next))) return { error: "現在と同じパスワードは使えません" };
   const pv = (u?.pv || 0) + 1;
   doc.users[memberId] = await makePw(next, pv, false);
   delete doc.fails[loginIdOf(memberId)];
-  await writeAuth(doc);
+  save();
   return { pv };
+  });
 }
 
 const TEMP_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 
 /** Admin: issue a one-time temporary password (must be changed at next login). */
 export async function issueTemp(memberId: string) {
-  const doc = await readAuth(true);
+  return withAuth(async (doc, save) => {
   const bytes = randomBytes(10);
   let pw = Array.from(bytes, (b) => TEMP_CHARS[b % TEMP_CHARS.length]).join("");
   if (!/\d/.test(pw)) pw = pw.slice(0, 9) + "7";
   doc.users[memberId] = await makePw(pw, (doc.users[memberId]?.pv || 0) + 1, true);
   delete doc.fails[loginIdOf(memberId)];
-  await writeAuth(doc);
+  save();
   return pw;
+  });
 }
 
 /** Lock / recent-miss state of a login ID for the admin screen. */
@@ -146,18 +158,20 @@ export function failState(doc: AuthDoc, loginId: string, now = Date.now()) {
 }
 
 export async function unlock(memberId: string) {
-  const doc = await readAuth(true);
-  delete doc.fails[loginIdOf(memberId)];
-  await writeAuth(doc);
+  await withAuth(async (doc, save) => {
+    delete doc.fails[loginIdOf(memberId)];
+    save();
+  });
 }
 
 export async function setDemoMode(on: boolean, byMemberId: string) {
-  const doc = await readAuth(true);
+  return withAuth(async (doc, save) => {
   if (!on) {
     const me = doc.users[byMemberId];
     if (!me || me.temp) return "デモモードを切る前に、ご自身の個人パスワードを設定してください（締め出し防止）";
   }
   doc.demoMode = on;
-  await writeAuth(doc);
+  save();
   return null;
+  });
 }

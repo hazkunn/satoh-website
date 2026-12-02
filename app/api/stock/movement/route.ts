@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { readStockJson, writeStockJson, type StockData } from "@/lib/r2Json";
+import { STOCK_KEY } from "@/lib/r2Json";
+import { transact, txMessage } from "@/lib/r2Tx";
 import { operator, unauthorized } from "@/lib/portal/operator";
 
 export type MovementType = "add" | "sold";
@@ -54,33 +55,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let data: StockData;
-    try {
-      data = await readStockJson();
-    } catch {
-      data = { version: 2, updatedAt: "", items: [] };
-    }
-
-    const item = data.items.find(
-      (i) => i.slug === slug && i.model === (model ?? "")
-    );
-    const beforeStock = item?.stock ?? 0;
-
-    let afterStock = beforeStock;
-    if (type === "add") {
-      afterStock = beforeStock + quantity;
-    } else {
-      afterStock = Math.max(0, beforeStock - quantity);
-    }
-
-    if (item) {
-      item.stock = afterStock;
-    } else {
-      data.items.push({ slug, model: model ?? "", stock: afterStock });
-    }
-    data.updatedAt = new Date().toISOString();
-
-    await writeStockJson(data);
+    // locked read-modify-write (lib/r2Tx.ts). A read error now fails the request instead of
+    // falling back to an empty list, which would have overwritten the whole stock file.
+    const { beforeStock, afterStock } = await transact("money", async (tx) => {
+      const data = await tx.stock();
+      const item = data.items.find(
+        (i) => i.slug === slug && i.model === (model ?? "")
+      );
+      const beforeStock = item?.stock ?? 0;
+      const afterStock = type === "add" ? beforeStock + quantity : Math.max(0, beforeStock - quantity);
+      if (item) {
+        item.stock = afterStock;
+      } else {
+        data.items.push({ slug, model: model ?? "", stock: afterStock });
+      }
+      data.updatedAt = new Date().toISOString();
+      tx.write(STOCK_KEY, data);
+      return { beforeStock, afterStock };
+    });
 
     const log: MovementLog = {
       timestamp: new Date().toISOString(),
@@ -108,6 +100,8 @@ export async function POST(request: NextRequest) {
       movement: log,
     });
   } catch (error) {
+    const busy = txMessage(error);
+    if (busy) return NextResponse.json({ error: busy }, { status: 503 });
     console.error("Movement API error:", error);
     return NextResponse.json(
       { error: "在庫更新に失敗しました" },

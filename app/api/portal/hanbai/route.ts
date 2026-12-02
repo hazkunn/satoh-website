@@ -1,3 +1,4 @@
+import { txMessage } from "@/lib/r2Tx";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { getSession } from "@/lib/portal/session";
@@ -36,6 +37,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ record });
   } catch (e) {
     if (e instanceof HanbaiError) return NextResponse.json({ error: e.message }, { status: 400 });
+    if (txMessage(e)) return NextResponse.json({ error: txMessage(e) }, { status: 503 });
     console.error("[api/portal/hanbai] write failed:", e);
     return NextResponse.json({ error: "出荷処理に失敗しました（在庫データに接続できません）" }, { status: 500 });
   }
