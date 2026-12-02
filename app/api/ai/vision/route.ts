@@ -1,17 +1,21 @@
 import { NextRequest } from "next/server";
+import { renderForVision } from "@/lib/productKnowledge";
 
 // ── Configuration ──────────────────────────────────────────────
 const VISION_API_URL =
   process.env.AI_VISION_API_URL ||
   process.env.AI_API_URL ||
-  "https://api.nano-gpt.com/v1/chat/completions";
+  "https://api.deepseek.com/chat/completions";
 const VISION_API_KEY =
   process.env.AI_VISION_API_KEY || process.env.AI_API_KEY || "";
-// NOTE: this MUST be a multimodal (vision) model. A text-only model such as
-// "xiaomi/mimo-v2.5-pro-crof" makes the upstream API return HTTP 400
-// "image_input_not_supported" whenever a customer uploads an image.
+// NOTE: this MUST be a multimodal (vision) model. On DeepSeek only
+// "deepseek-flash" (V4.1 Flash) accepts images; "deepseek-v4-pro" is
+// text-only and returns HTTP 400 when a customer uploads an image.
+// If VISION_MODEL fails, we retry with VISION_FALLBACK_MODEL before giving up.
 const VISION_MODEL =
-  process.env.AI_VISION_MODEL || "xiaomi/mimo-v2.5:thinking";
+  process.env.AI_VISION_MODEL || "deepseek-flash";
+const VISION_FALLBACK_MODEL =
+  process.env.AI_VISION_FALLBACK_MODEL || "deepseek-flash";
 
 // ── Contact-info detection (reused from /api/ai) ────────────────
 type FlatMessage = { role: string; content: string };
@@ -106,58 +110,22 @@ export async function POST(request: NextRequest) {
       "お客様が画像をアップロードした場合、その画像から製品を識別し、当社の在庫検索ページへ案内するのがあなたの役割です。",
       "",
       "【当社の実際の在庫品（これら以外は在庫にありません）】",
-      "1. グリスニップル（grease nipple）— 潤滑部にグリスを注入する小さな金属継手。A型(直形)/B型(45°)/C型(90°)/ピン/ボタンヘッド。材質: ステンレス・黄銅。メーカー: フローバル(Floral)。",
-      "2. リリーフニップル（relief nipple）— 過圧を自動逃がす安全弁付き給脂継手。メーカー: フローバル。",
-      "3. Vベルト（V-belt）— 動力伝達用のベルト。A形/B形。メーカー: 三ツ星(Mitsuboshi)。",
-      "4. 狭角Vベルト（wedge belt）— より高伝達なVベルト。3V形/5V形。メーカー: 三ツ星。",
-      "5. BCリング継手（BC ring joint）— 銅管用圧縮式ユニオン継手。片口/両口。メーカー: フローバル。",
-      "6. SGP突合溶接キャップ（SGP welding cap）— 鋼管末端を密閉する溶接式キャップ。黒/白。メーカー: FKK。",
+      renderForVision(),
+      "",
+      "【呼び方の扱い（重要）】",
+      "上記の「呼び方」は例示であり、網羅ではありません。お客様がこれと違う言葉や曖昧な表現（「グリスガンの部品」「鉄の注油口」「あの注油するやつ」「some kind of fitting」「steel thing」など）を使っても、形状・材質・用途がいずれかの在庫品に一致すれば、その品目として扱い SEARCH_KEYWORDS: を出力してください。言葉が違うだけで「在庫なし」としないでください。在庫なしとするのは、写真の物体自体がどの在庫カテゴリーにも該当しない場合のみです。",
       "",
       "【絶対ルール（厳守）】",
       "1. 画像に対しては最大2文以内で簡潔に反応し、すぐに SEARCH_KEYWORDS: を1行で出力する。",
       "2. 外部メーカー・他社を決して推薦しない。絶対に「メーカーに問い合わせて」と言わない。",
-      "3. 当社の在庫6品目のいずれかに該当しそうな場合は、該当品目の正式名を SEARCH_KEYWORDS: に出力する。",
+      "3. 当社の在庫品のいずれかに該当しそうな場合は、該当品目の検索キーワードを SEARCH_KEYWORDS: に出力する。形状が判別できる場合は汎用キーワードに属性キーワードを付ける（例: グリスニップル B型）。",
       "4. どの在庫品にも該当しない場合は「当社の在庫には該当する商品が見つかりませんでした。担当者に確認いたします」と伝え、連絡先を聞く。SEARCH_KEYWORDS: は出力しない。",
       "5. 型番・ブランド名が不明でも、形状・材質・用途から在庫品を推測して SEARCH_KEYWORDS: を出力する。",
       "6. 詳細な製品分析・規格解説・メーカー解説は一切書かない。",
       "7. お客様から連絡先をもらったら INQUIRY_FILL: を出力する。",
       "",
       "【お客様の呼び方のバリエーション（重要）】",
-      "お客様は製品をカタログ名と全く異なる呼び方をすることがよくあります。",
-      "画像の形状・材質・用途から、以下のマッピングを参考に当社の正式品目を推測してください：",
-      "",
-      "■ グリスニップル（grease nipple）として出力すべき呼び方:",
-      "  「グリスニップル」「グリスニップル」「注油口」「注油器」「油差し」「給脂口」「グリス差し」",
-      "  「steel の何か」「金属の小さい継手」「steel blabla」「cylinder thing with thread」",
-      "  「nipple fitting」「zerk fitting」「 grease fitting」「A型/B型/C型の金物」",
-      "  → 形状: 小さなねじ付き金属部品、先端にグリス注入口",
-      "",
-      "■ リリーフニップル（relief nipple）として出力すべき呼び方:",
-      "  「リリーフニップル」「安全張付きニップル」「圧力逃がし」「逃し弁継手」",
-      "  → 形状: ニップル類似だが内部に弁機構",
-      "",
-      "■ Vベルト として出力すべき呼び方:",
-      "  「Vベルト」「ベルト」「ファンベルト」「伝動ベルト」「動力ベルト」「プーリーベルト」「Aベルト」",
-      "  「Mitsuboshi belt」「三ツ星ベルト」「triangle belt」「wedge thing」",
-      "  → 形状: 断面が台形/三角形の長いゴムベルト",
-      "",
-      "■ 狭角Vベルト として出力すべき呼び方:",
-      "  「狭角ベルト」「3V」「5V」「narrow V-belt」「パワーベルト」",
-      "  → 形状: Vベルトより狭い角度のベルト",
-      "",
-      "■ BCリング継手 として出力すべき呼び方:",
-      "  「リング継手」「BC」「ユニオン」「銅管継手」「フレア継手」「圧縮継手」「片口/両口継手」",
-      "  「brass fitting」「copper pipe joint」「ring union」",
-      "  → 形状: 銅製、リング玉入り、圧縮式管継手",
-      "",
-      "■ SGP突合溶接キャップ として出力すべき呼び方:",
-      "  「溶接キャップ」「キャップ」「管キャップ」「末端キャップ」「SGP」「鋼管キャップ」",
-      "  「steel pipe cap」「end cap」「weld cap」「pipe end」",
-      "  → 形状: 鋼管末端を塞ぐ皿形/円形の金属キャップ",
-      "",
-      "曖昧な表現（「steel blabla」「some kind of fitting」「金属の何か」など）でも、",
-      "画像の形状と材質を最優先に判断し、上記6品目のいずれかに帰着させてください。",
-      "どうしても該当しない場合のみ、在庫なしとして連絡先を聞いてください。",
+      "お客様は製品をカタログ名と全く異なる呼び方をすることがあります。上記在庫品の「呼び方」欄を参考に、形状・材質・用途から当社の正式品目を推測してください。曖昧な表現（「steel の何か」「金属の何か」など）でも画像優先で上記在庫品のいずれかに帰着させてください。どうしても該当しない場合のみ在庫なしとして連絡先を聞いてください。",
       "",
       "【出力形式】",
       "良い例（簡潔→SEARCH_KEYWORDS）:",
@@ -184,7 +152,10 @@ export async function POST(request: NextRequest) {
     ];
 
     // ── Call upstream vision API with streaming ──────────────────
-    const upstreamResponse = await fetch(VISION_API_URL, {
+    // Try VISION_MODEL first; if it returns non-2xx (e.g. a text-only model
+    // rejects the image with HTTP 400), retry once with VISION_FALLBACK_MODEL
+    // before surfacing an error. The client only ever sees one stream.
+    let upstreamResponse = await fetch(VISION_API_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${VISION_API_KEY}`,
@@ -192,6 +163,22 @@ export async function POST(request: NextRequest) {
       },
       body: JSON.stringify({ model: VISION_MODEL, messages: apiMessages, stream: true }),
     });
+
+    if (!upstreamResponse.ok) {
+      console.error(
+        `Vision model "${VISION_MODEL}" returned ${upstreamResponse.status}, trying fallback "${VISION_FALLBACK_MODEL}"...`
+      );
+      // Drain the error body so the socket can be reused.
+      await upstreamResponse.text().catch(() => {});
+      upstreamResponse = await fetch(VISION_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${VISION_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ model: VISION_FALLBACK_MODEL, messages: apiMessages, stream: true }),
+      });
+    }
 
     if (!upstreamResponse.ok) {
       const errText = await upstreamResponse.text().catch(() => "");

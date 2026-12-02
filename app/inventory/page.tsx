@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { useState, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { getAllCategories } from "@/lib/inventory";
+import PageHeader from "@/components/PageHeader";
+import ContactBand from "@/components/ContactBand";
 
 const inventoryData = getAllCategories();
 
@@ -49,35 +51,54 @@ function InventoryContent() {
       return { categories: inventoryData, totalResults: 0, searching: false };
     }
 
-    const q = searchQuery.trim().toLowerCase();
+    // Token-based search: split the query on whitespace and match if ANY
+    // token is found (substring) in the target text. This lets a user search
+    // "グリスニップル ボタンヘッド" and still hit "フローバル グリスニップル
+    // ステンレス ボタンヘッド" even though the words are not contiguous.
+    const tokens = searchQuery
+      .trim()
+      .toLowerCase()
+      .split(/[\s,、]+/)
+      .filter(Boolean);
+    if (tokens.length === 0) {
+      return { categories: inventoryData, totalResults: 0, searching: false };
+    }
+    const matchAny = (text: string): boolean => {
+      const t = text.toLowerCase();
+      return tokens.some((tok) => t.includes(tok));
+    };
+    const matchAll = (text: string): boolean => {
+      const t = text.toLowerCase();
+      return tokens.every((tok) => t.includes(tok));
+    };
 
     const matched = inventoryData
       .map((cat) => {
-        const catMatch =
-          cat.category.toLowerCase().includes(q) ||
-          cat.description.toLowerCase().includes(q);
+        // Category matches if it contains ALL tokens anywhere in its text,
+        // OR (for a single token) the usual substring match.
+        const catText = `${cat.category} ${cat.description}`;
+        const catMatch = tokens.length > 1 ? matchAll(catText) : matchAny(catText);
 
         const matchedSubs = cat.subCategories
           .map((sub) => {
-            const subMatch =
-              sub.subCategory.toLowerCase().includes(q) ||
-              sub.description.toLowerCase().includes(q);
+            const subText = `${sub.subCategory} ${sub.description}`;
+            const subMatch = tokens.length > 1 ? matchAll(subText) : matchAny(subText);
 
             const matchedPTs = sub.productTypes
               .map((pt) => {
-                const ptMatch =
-                  pt.productType.toLowerCase().includes(q) ||
-                  pt.description.toLowerCase().includes(q);
+                const ptText = `${pt.productType} ${pt.description}`;
+                const ptMatch = tokens.length > 1 ? matchAll(ptText) : matchAny(ptText);
 
                 const matchedBrands = pt.brands
                   .map((br) => {
+                    const brandText = `${br.brand} ${br.description}`;
                     const brandMatch =
-                      br.brand.toLowerCase().includes(q) ||
-                      br.description.toLowerCase().includes(q);
+                      tokens.length > 1 ? matchAll(brandText) : matchAny(brandText);
+                    // A series matches if it contains ALL tokens (so
+                    // "グリスニップル ボタンヘッド" matches a series whose
+                    // name includes both words, even non-contiguously).
                     const matchedSeries = br.series.filter(
-                      (item) =>
-                        item.name.toLowerCase().includes(q) ||
-                        item.series.toLowerCase().includes(q)
+                      (item) => matchAll(`${item.name} ${item.series}`)
                     );
                     return { br, brandMatch, matchedSeries };
                   })
@@ -123,97 +144,61 @@ function InventoryContent() {
 
   return (
     <>
-      <section className="relative bg-blue-950 text-white py-16 md:py-20 overflow-hidden">
-        <div
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.15),transparent_55%)]"
-          aria-hidden="true"
-        />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="eyebrow text-blue-300 mb-4">INVENTORY</p>
-          <h1 className="font-mincho text-3xl md:text-4xl font-semibold mb-5 tracking-tight">商品在庫案内</h1>
-          <div className="accent-rule mb-5" />
-          <p className="text-blue-200/90 max-w-2xl leading-relaxed">
-            サトー産業は、常時豊富な在庫を確保し、お客様の急なご要望にも迅速に対応いたします。
-            キーワードで在庫商品を検索できます。
-          </p>
-        </div>
-      </section>
-
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-          <Link href="/" className="text-sm text-blue-700 hover:text-blue-500 transition-colors">
-            ホーム
-          </Link>
-          <span className="text-sm text-gray-400 mx-2">{">"}</span>
-          <span className="text-sm text-gray-600">商品在庫案内</span>
-        </div>
-      </div>
-
-      <section className="py-16 md:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Search Bar */}
-          <div className="mb-12">
-            <div className="max-w-2xl mx-auto">
-              <label htmlFor="search" className="sr-only">
-                在庫を検索
-              </label>
-              <div className="relative">
-                <svg
-                  className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                  />
+      <PageHeader
+        title="在庫商品"
+        crumbs={[{ label: "在庫商品" }]}
+        lead="商品名・カテゴリ・メーカー・型番で検索できます。掲載のない商品も、お気軽にお問い合わせください。"
+      >
+        <div className="mt-10 max-w-2xl">
+          <label htmlFor="search" className="sr-only">
+            在庫を検索
+          </label>
+          <div className="relative">
+            <svg
+              className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              id="search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="例：三ツ星、Vベルト、A形"
+              className="w-full h-16 pl-14 pr-12 bg-white text-ink text-lg placeholder:text-muted/70 outline-none focus:ring-2 focus:ring-kohaku [&::-webkit-search-cancel-button]:hidden"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery("")}
+                className="absolute right-4 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink"
+                aria-label="検索をクリア"
+              >
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
-                <input
-                  id="search"
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="商品名・カテゴリ・メーカーで検索（例: 三ツ星、Vベルト、A形）"
-                  className="w-full pl-12 pr-10 py-4 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors text-lg"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    aria-label="検索をクリア"
-                  >
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M6 18L18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </button>
-                )}
-              </div>
-            </div>
+              </button>
+            )}
           </div>
+        </div>
+      </PageHeader>
 
+      <section className="py-14 md:py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Search Results Info */}
           {isSearching && (
-            <div className="text-center mb-8">
-              <p className="text-gray-600">
+            <div className="mb-6" aria-live="polite">
+              <p className="text-muted">
                 「
-                <span className="font-semibold text-blue-900">
+                <span className="font-bold text-ink">
                   {searchQuery.trim()}
                 </span>
                 」の検索結果：
-                <span className="font-bold text-blue-900">
+                <span className="font-num text-xl font-semibold text-ink">
                   {filtered.totalResults}
                 </span>{" "}
                 件
@@ -224,7 +209,7 @@ function InventoryContent() {
           )}
 
           {/* Inventory — Collapsible Category → Sub → ProductType → Brand → Series */}
-          <div className="space-y-3">
+          <div className="border-t-2 border-ink">
             {filtered.categories.map((cat) => {
               const catKey = cat.category;
               const catOpen = isSearching || openCategories.has(catKey);
@@ -233,7 +218,7 @@ function InventoryContent() {
               return (
                 <div
                   key={catKey}
-                  className="bg-white rounded-xl shadow-sm overflow-hidden border border-gray-200"
+                  className="border-b border-line"
                 >
                   {/* Category Header (clickable) */}
                   <button
@@ -241,21 +226,22 @@ function InventoryContent() {
                       hasContent &&
                       toggle(openCategories, catKey, setOpenCategories)
                     }
-                    className={`w-full flex items-center justify-between px-6 py-4 ${
-                      hasContent ? "hover:bg-gray-50 cursor-pointer" : "cursor-default"
+                    aria-expanded={hasContent ? catOpen : undefined}
+                    className={`w-full flex items-center justify-between gap-4 px-2 sm:px-4 py-5 ${
+                      hasContent ? "hover:bg-steel cursor-pointer" : "cursor-default"
                     } transition-colors`}
                   >
                     <div className="text-left">
-                      <h2 className="text-xl font-bold text-blue-900">
+                      <h2 className="text-lg md:text-xl font-bold text-ink">
                         {cat.category}
                       </h2>
-                      <p className="text-gray-500 text-sm mt-0.5">
+                      <p className="text-muted text-sm mt-1">
                         {cat.description}
                       </p>
                     </div>
                     {hasContent && (
                       <svg
-                        className={`w-5 h-5 text-gray-400 transition-transform ${
+                        className={`w-5 h-5 text-muted transition-transform ${
                           catOpen ? "rotate-180" : ""
                         }`}
                         fill="none"
@@ -274,34 +260,34 @@ function InventoryContent() {
 
                   {/* SubCategories */}
                   {catOpen && hasContent && (
-                    <div className="border-t border-gray-200">
+                    <div className="border-t border-line bg-steel/60">
                       {cat.subCategories.map((sub) => {
                         const subKey = `${catKey} > ${sub.subCategory}`;
                         const subOpen = isSearching || openSubCategories.has(subKey);
                         const hasPTs = sub.productTypes.length > 0;
 
                         return (
-                          <div key={subKey} className="border-b border-gray-100 last:border-b-0">
+                          <div key={subKey} className="border-b border-line last:border-b-0">
                             <button
                               onClick={() =>
                                 hasPTs &&
                                 toggle(openSubCategories, subKey, setOpenSubCategories)
                               }
-                              className={`w-full flex items-center justify-between px-6 py-3 pl-10 ${
-                                hasPTs ? "hover:bg-gray-50 cursor-pointer" : "cursor-default"
+                              className={`w-full flex items-center justify-between px-6 py-3 pl-6 sm:pl-10 ${
+                                hasPTs ? "hover:bg-white cursor-pointer" : "cursor-default"
                               } transition-colors`}
                             >
                               <div className="text-left">
-                                <h3 className="text-base font-semibold text-gray-800">
+                                <h3 className="text-base font-bold text-ink">
                                   {sub.subCategory}
                                 </h3>
-                                <p className="text-gray-400 text-xs mt-0.5">
+                                <p className="text-muted text-xs mt-0.5">
                                   {sub.description}
                                 </p>
                               </div>
                               {hasPTs && (
                                 <svg
-                                  className={`w-4 h-4 text-gray-400 transition-transform ${
+                                  className={`w-4 h-4 text-muted transition-transform ${
                                     subOpen ? "rotate-180" : ""
                                   }`}
                                   fill="none"
@@ -327,27 +313,27 @@ function InventoryContent() {
                                   const hasBrands = pt.brands.length > 0;
 
                                   return (
-                                    <div key={ptKey} className="border-t border-gray-50">
+                                    <div key={ptKey} className="border-t border-line/70">
                                       <button
                                         onClick={() =>
                                           hasBrands &&
                                           toggle(openProductTypes, ptKey, setOpenProductTypes)
                                         }
-                                        className={`w-full flex items-center justify-between px-6 py-2.5 pl-16 ${
-                                          hasBrands ? "hover:bg-gray-50 cursor-pointer" : "cursor-default"
+                                        className={`w-full flex items-center justify-between px-6 py-2.5 pl-10 sm:pl-16 ${
+                                          hasBrands ? "hover:bg-white cursor-pointer" : "cursor-default"
                                         } transition-colors`}
                                       >
                                         <div className="text-left">
-                                          <span className="text-sm font-medium text-gray-700">
+                                          <span className="text-sm font-medium text-ink">
                                             {pt.productType}
                                           </span>
-                                          <span className="text-gray-400 text-xs ml-3">
+                                          <span className="text-muted text-xs ml-3">
                                             {pt.description}
                                           </span>
                                         </div>
                                         {hasBrands && (
                                           <svg
-                                            className={`w-4 h-4 text-gray-400 transition-transform ${
+                                            className={`w-4 h-4 text-muted transition-transform ${
                                               ptOpen ? "rotate-180" : ""
                                             }`}
                                             fill="none"
@@ -373,27 +359,27 @@ function InventoryContent() {
                                             const hasSeries = br.series.length > 0;
 
                                             return (
-                                              <div key={brKey} className="border-t border-gray-50">
+                                              <div key={brKey} className="border-t border-line/70">
                                                 <button
                                                   onClick={() =>
                                                     hasSeries &&
                                                     toggle(openBrands, brKey, setOpenBrands)
                                                   }
-                                                  className={`w-full flex items-center justify-between px-6 py-2 pl-24 ${
-                                                    hasSeries ? "hover:bg-gray-50 cursor-pointer" : "cursor-default"
+                                                  className={`w-full flex items-center justify-between px-6 py-2 pl-14 sm:pl-24 ${
+                                                    hasSeries ? "hover:bg-white cursor-pointer" : "cursor-default"
                                                   } transition-colors`}
                                                 >
                                                   <div className="text-left">
-                                                    <span className="text-sm font-medium text-gray-600">
+                                                    <span className="text-sm font-medium text-ink">
                                                       {br.brand}
                                                     </span>
-                                                    <span className="text-gray-400 text-xs ml-3">
+                                                    <span className="text-muted text-xs ml-3">
                                                       {br.description}
                                                     </span>
                                                   </div>
                                                   {hasSeries && (
                                                     <svg
-                                                      className={`w-4 h-4 text-gray-400 transition-transform ${
+                                                      className={`w-4 h-4 text-muted transition-transform ${
                                                         brOpen ? "rotate-180" : ""
                                                       }`}
                                                       fill="none"
@@ -410,43 +396,68 @@ function InventoryContent() {
                                                   )}
                                                 </button>
 
-                                                {/* Series (leaf items) */}
+                                                {/* Series (leaf items) — photo cards */}
                                                 {brOpen && hasSeries && (
-                                                  <div className="px-6 pl-32 py-2">
-                                                    <ul className="space-y-1.5">
+                                                  <div className="px-4 sm:px-6 py-4 pl-6 sm:pl-32">
+                                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
                                                       {br.series.map((item) => {
+                                                        const hlTokens = searchQuery
+                                                          .trim()
+                                                          .toLowerCase()
+                                                          .split(/[\s,、]+/)
+                                                          .filter(Boolean);
+                                                        const itemText = `${item.name} ${item.series}`.toLowerCase();
                                                         const isHighlighted =
                                                           isSearching &&
-                                                          (item.name
-                                                            .toLowerCase()
-                                                            .includes(searchQuery.trim().toLowerCase()) ||
-                                                            item.series
-                                                              .toLowerCase()
-                                                              .includes(searchQuery.trim().toLowerCase()));
+                                                          hlTokens.length > 0 &&
+                                                          hlTokens.every((tok) => itemText.includes(tok));
                                                         return (
-                                                          <li key={item.slug}>
-                                                            <Link
-                                                              href={`/inventory/${item.slug}`}
-                                                              className={`text-sm flex items-start group ${
-                                                                isHighlighted
-                                                                  ? "bg-yellow-50 -mx-2 px-2 py-1 rounded-lg"
-                                                                  : "py-1"
-                                                              }`}
-                                                            >
-                                                              <span className="text-blue-500 mr-2 group-hover:text-blue-700">
-                                                                ・
-                                                              </span>
-                                                              <span className="group-hover:text-blue-700 group-hover:font-medium transition-colors">
-                                                                {item.name}
-                                                                <span className="text-gray-400 text-xs ml-2">
-                                                                  ({item.series})
-                                                                </span>
-                                                              </span>
-                                                            </Link>
-                                                          </li>
+                                                          <Link
+                                                            key={item.slug}
+                                                            href={`/inventory/${item.slug}`}
+                                                            className={`group block border p-3 text-center bg-white transition-colors duration-200 ${
+                                                              isHighlighted
+                                                                ? "border-kohaku ring-1 ring-kohaku"
+                                                                : "border-line hover:border-ai"
+                                                            }`}
+                                                          >
+                                                            <div className="mx-auto aspect-square w-full max-w-[140px] overflow-hidden bg-steel">
+                                                              {item.photoUrl ? (
+                                                                // eslint-disable-next-line @next/next/no-img-element -- served via /api/files redirect to R2 (dynamic host); next/image can't optimize it
+                                                                <img
+                                                                  src={item.photoUrl}
+                                                                  alt={item.name}
+                                                                  loading="lazy"
+                                                                  className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
+                                                                />
+                                                              ) : (
+                                                                <div className="flex h-full w-full items-center justify-center">
+                                                                  <svg
+                                                                    className="h-10 w-10 text-line"
+                                                                    fill="none"
+                                                                    viewBox="0 0 24 24"
+                                                                    stroke="currentColor"
+                                                                  >
+                                                                    <path
+                                                                      strokeLinecap="round"
+                                                                      strokeLinejoin="round"
+                                                                      strokeWidth={1.5}
+                                                                      d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"
+                                                                    />
+                                                                  </svg>
+                                                                </div>
+                                                              )}
+                                                            </div>
+                                                            <p className="mt-2 text-xs sm:text-sm font-bold text-ink leading-snug group-hover:text-ai transition-colors">
+                                                              {item.name}
+                                                            </p>
+                                                            <p className="text-muted text-[10px] sm:text-xs mt-0.5">
+                                                              {item.series}
+                                                            </p>
+                                                          </Link>
                                                         );
                                                       })}
-                                                    </ul>
+                                                    </div>
                                                   </div>
                                                 )}
                                               </div>
@@ -471,79 +482,36 @@ function InventoryContent() {
 
           {/* No Results */}
           {isSearching && filtered.totalResults === 0 && (
-            <div className="mt-8 bg-gray-50 rounded-2xl p-12 text-center border border-gray-100">
-              <svg
-                className="w-16 h-16 mx-auto mb-4 text-gray-300"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <p className="text-gray-500 mb-4">
-                お探しの商品が見つかりませんでした。お気軽にお問い合わせください。
+            <div className="mt-10 border border-line bg-steel p-8 md:p-12">
+              <p className="text-xl font-bold text-ink">お探しの商品は、まだ掲載されていないかもしれません。</p>
+              <p className="mt-3 text-muted leading-relaxed">
+                掲載品は在庫の一部です。型番や写真をお送りいただければ、お調べします。
               </p>
               <Link
-                href="/inquiry"
-                className="inline-block bg-blue-900 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
+                href={`/inquiry?subject=${encodeURIComponent("アイテムの調査・手配")}&message=${encodeURIComponent(`探している商品：${searchQuery.trim()}`)}`}
+                className="btn-step mt-6 inline-flex items-center justify-center gap-3 h-12 px-7 bg-kohaku text-white font-bold hover:bg-kohaku-dark"
               >
-                お問い合わせ
+                この商品を探してもらう
               </Link>
             </div>
           )}
 
           {/* Note */}
-          <div className="mt-12 bg-yellow-50 border border-yellow-200 rounded-2xl p-8">
-            <div className="flex items-start">
-              <svg
-                className="w-6 h-6 text-yellow-600 mr-3 flex-shrink-0 mt-0.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <div>
-                <h3 className="text-lg font-semibold text-yellow-800 mb-2">
-                  ご注意ください
-                </h3>
-                <p className="text-yellow-700 text-sm leading-relaxed">
-                  上記は在庫品の一部です。全ての在庫品を掲載しているわけではございません。
-                  最新の在庫状況や掲載以外の商品については、お気軽にお問い合わせください。
-                  また、在庫状況は変動するため、ご注文の際は在庫確認をお願いいたします。
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* CTA */}
-          <div className="mt-12 bg-gradient-to-br from-blue-50 to-slate-50 rounded-2xl p-8 text-center border border-blue-100/60">
-            <h3 className="section-heading text-xl text-gray-900 mb-4">
-              在庫・納期のお問い合わせ
-            </h3>
-            <div className="w-10 h-px bg-blue-200 mx-auto mb-4" />
-            <p className="text-gray-600 mb-6">
-              商品の在庫確認や納期については、お電話またはお問い合わせフォームよりご連絡ください。
+          <div className="mt-12 border-l-[3px] border-ai pl-5 py-1">
+            <p className="font-bold text-ink">ご注意ください</p>
+            <p className="mt-2 text-muted text-sm leading-relaxed max-w-3xl">
+              上記は在庫品の一部です。全ての在庫品を掲載しているわけではございません。
+              最新の在庫状況や掲載以外の商品については、お気軽にお問い合わせください。
+              また、在庫状況は変動するため、ご注文の際は在庫確認をお願いいたします。
             </p>
-            <Link
-              href="/inquiry"
-              className="inline-block bg-blue-900 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
-            >
-              お問い合わせ
-            </Link>
           </div>
         </div>
       </section>
+
+      <ContactBand
+        title="在庫・納期のお問い合わせ"
+        body="商品の在庫確認や納期については、お電話またはお問い合わせフォームよりご連絡ください。"
+      />
     </>
   );
 }

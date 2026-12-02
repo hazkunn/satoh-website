@@ -1,14 +1,33 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import type { Metadata } from "next";
 import {
   getProductBySlug,
   getItemSlugs,
   getModelByCodeForSlug,
 } from "@/lib/inventory";
 import { getAllStockForSlug } from "@/lib/loadInventory";
+import PageHeader from "@/components/PageHeader";
+import ContactBand from "@/components/ContactBand";
+import StockBadge from "@/components/StockBadge";
+import { AddToShiire } from "@/components/shiire/ShiireMode";
 
 export function generateStaticParams() {
   return getItemSlugs().map((slug) => ({ slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const product = getProductBySlug(slug);
+  if (!product) return {};
+  return {
+    title: `${product.name} | 在庫商品 | サトー産業`,
+    description: product.description,
+  };
 }
 
 // Revalidate periodically so stock numbers refresh from R2.
@@ -33,196 +52,129 @@ export default async function ProductPage({
   const hasStockData = stockItems.length > 0;
   const totalStock = stockItems.reduce((sum, i) => sum + i.stock, 0);
 
+  const hasSpecs = !!product.specifications && product.specifications.length > 0;
+  const inquiryHref = `/inquiry?subject=${encodeURIComponent("在庫について")}&message=${encodeURIComponent(
+    `商品：${product.name}\n\n在庫と納期を確認したいです。`
+  )}`;
+
   return (
     <>
-      {/* Breadcrumb */}
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-          <Link
-            href="/"
-            className="text-sm text-blue-700 hover:text-blue-500 transition-colors"
-          >
-            ホーム
-          </Link>
-          <span className="text-sm text-gray-400 mx-2">{">"}</span>
-          <Link
-            href="/inventory"
-            className="text-sm text-blue-700 hover:text-blue-500 transition-colors"
-          >
-            商品在庫案内
-          </Link>
-          <span className="text-sm text-gray-400 mx-2">{">"}</span>
-          <span className="text-sm text-gray-600">{product.name}</span>
+      <PageHeader
+        title={product.name}
+        crumbs={[{ href: "/inventory", label: "在庫商品" }, { label: product.name }]}
+        lead={product.description}
+      >
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center h-9 px-4 border border-white/30 text-sm text-white/85">
+            {product.category}
+          </span>
+          <StockBadge
+            state={!hasStockData ? "unknown" : totalStock > 0 ? "in" : "out"}
+            label={
+              !hasStockData
+                ? "在庫情報はお問い合わせください"
+                : totalStock > 0
+                  ? `在庫あり（合計 ${totalStock} 点）`
+                  : "在庫切れ"
+            }
+          />
+          {(!product.models || product.models.length === 0) && (
+            <AddToShiire slug={slug} model="" name={product.name} maker={product.maker} stock={stockMap.get("")} size="lg" />
+          )}
         </div>
-      </div>
+      </PageHeader>
 
-      {/* Product Detail */}
-      <section className="py-16 md:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-4xl mx-auto">
-            {/* Header */}
-            <div className="mb-8">
-              <span className="inline-block bg-blue-50 text-blue-800 text-sm font-semibold px-4 py-1.5 rounded-full mb-4 border border-blue-100">
-                {product.category}
-              </span>
-              <h1 className="font-mincho text-3xl md:text-4xl font-semibold text-gray-900 mb-4 tracking-tight">
-                {product.name}
-              </h1>
-              <div className="w-10 h-px bg-blue-200 mb-5" />
-              <p className="text-lg text-gray-600 leading-relaxed">
-                {product.description}
-              </p>
-
-              {/* Stock summary badge */}
-              <div className="mt-4">
-                {hasStockData ? (
-                  <span
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold ${
-                      totalStock > 0
-                        ? "bg-green-100 text-green-800"
-                        : "bg-red-100 text-red-700"
-                    }`}
+      <section className="py-14 md:py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 lg:gap-16">
+          {hasSpecs && (
+            <div className="lg:col-span-5 lg:sticky lg:top-28 lg:self-start">
+              <h2 className="text-xl font-bold text-ink pb-4 border-b-2 border-ink">製品仕様</h2>
+              <dl>
+                {product.specifications!.map((spec) => (
+                  <div
+                    key={spec.label}
+                    className="grid grid-cols-[7rem_1fr] sm:grid-cols-[9rem_1fr] gap-4 py-3.5 border-b border-line text-[15px]"
                   >
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full ${
-                        totalStock > 0 ? "bg-green-500" : "bg-red-500"
-                      }`}
-                    />
-                    {totalStock > 0
-                      ? `在庫あり（合計 ${totalStock} 点）`
-                      : "在庫切れ"}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold bg-gray-100 text-gray-600">
-                    <span className="w-2.5 h-2.5 rounded-full bg-gray-400" />
-                    在庫情報はお問い合わせください
-                  </span>
-                )}
-              </div>
+                    <dt className="font-bold text-muted">{spec.label}</dt>
+                    <dd className="text-ink">{spec.value}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
+          )}
 
-            {/* Specifications */}
-            {product.specifications && product.specifications.length > 0 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-8">
-                <div className="bg-gradient-to-r from-blue-900 to-blue-800 px-6 py-4">
-                  <h2 className="font-mincho text-lg font-semibold text-white tracking-tight">製品仕様</h2>
-                </div>
-                <div className="p-6">
-                  <table className="w-full">
-                    <tbody>
-                      {product.specifications.map((spec, index) => (
-                        <tr
-                          key={spec.label}
-                          className={
-                            index % 2 === 0 ? "bg-gray-50" : "bg-white"
-                          }
-                        >
-                          <td className="px-4 py-3 text-sm font-semibold text-gray-700 w-1/3 border-b border-gray-200">
-                            {spec.label}
-                          </td>
-                          <td className="px-4 py-3 text-sm text-gray-600 border-b border-gray-200">
-                            {spec.value}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+          {product.models && product.models.length > 0 && (
+            <div className={hasSpecs ? "lg:col-span-7" : "lg:col-span-12"}>
+              <div className="flex items-baseline justify-between pb-4 border-b-2 border-ink">
+                <h2 className="text-xl font-bold text-ink">型番一覧</h2>
+                <span className="text-sm text-muted">
+                  <span className="font-num text-lg font-semibold text-ink">{product.models.length}</span> 型番
+                </span>
               </div>
-            )}
+              <ul className="grid sm:grid-cols-2 xl:grid-cols-3 gap-px bg-line border-x border-b border-line">
+                {product.models.map((model) => {
+                  const hasDetailPage = getModelByCodeForSlug(model, slug) !== undefined;
+                  const stock = stockMap.get(model);
+                  const hasStock = hasStockData && stock !== undefined;
+                  const inStock = hasStock && (stock as number) > 0;
 
-            {/* Model Numbers */}
-            {product.models && product.models.length > 0 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-8">
-                <div className="bg-gradient-to-r from-blue-900 to-blue-800 px-6 py-4">
-                  <h2 className="font-mincho text-lg font-semibold text-white tracking-tight">型番一覧</h2>
-                </div>
-                <div className="p-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    {product.models.map((model) => {
-                      const hasDetailPage =
-                        getModelByCodeForSlug(model, slug) !== undefined;
-                      const stock = stockMap.get(model);
-                      const hasStock = hasStockData && stock !== undefined;
-                      const inStock = hasStock && (stock as number) > 0;
+                  const stockBadge = hasStock ? (
+                    <span className={`text-xs font-bold whitespace-nowrap ${inStock ? "text-emerald-700" : "text-kohaku"}`}>
+                      {inStock ? `在庫 ${stock}` : "在庫切れ"}
+                    </span>
+                  ) : null;
 
-                      const stockBadge = hasStock ? (
-                        <span
-                          className={`ml-2 text-xs font-semibold ${
-                            inStock ? "text-green-600" : "text-red-500"
-                          }`}
+                  return (
+                    <li key={model} className="bg-white flex items-center">
+                      {hasDetailPage ? (
+                        <Link
+                          href={`/inventory/${slug}/${model}`}
+                          className="group flex flex-1 min-w-0 items-center justify-between gap-3 h-full px-4 py-3.5 transition-colors hover:bg-steel"
                         >
-                          {inStock ? `在庫 ${stock}` : "在庫切れ"}
-                        </span>
-                      ) : null;
-
-                      if (hasDetailPage) {
-                        return (
-                          <Link
-                            key={model}
-                            href={`/inventory/${slug}/${model}`}
-                            className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-sm font-mono text-gray-700 hover:bg-blue-50 hover:border-blue-300 transition-colors"
-                          >
-                            <span>
-                              {model}
-                              <span className="text-blue-600 ml-2 text-xs">
-                                → 詳細
-                              </span>
-                            </span>
+                          <span className="font-num text-lg font-semibold tracking-wide text-ink group-hover:text-ai">
+                            {model}
+                          </span>
+                          <span className="flex items-center gap-2">
                             {stockBadge}
-                          </Link>
-                        );
-                      }
-                      return (
-                        <div
-                          key={model}
-                          className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-sm font-mono text-gray-700"
-                        >
-                          <span>{model}</span>
+                            <svg className="w-4 h-4 text-muted transition-transform group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="m9 5 7 7-7 7" />
+                            </svg>
+                          </span>
+                        </Link>
+                      ) : (
+                        <div className="flex flex-1 min-w-0 items-center justify-between gap-3 h-full px-4 py-3.5">
+                          <span className="font-num text-lg font-semibold tracking-wide text-ink">{model}</span>
                           {stockBadge}
                         </div>
-                      );
-                    })}
-                  </div>
+                      )}
+                      <AddToShiire slug={slug} model={model} name={product.name} maker={product.maker} stock={stock} />
+                    </li>
+                  );
+                })}
+              </ul>
 
-                  {!hasStockData && (
-                    <p className="mt-4 text-sm text-gray-500">
-                      在庫数についてはお問い合わせください。
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* CTA */}
-            <div className="bg-gradient-to-br from-blue-50 to-slate-50 rounded-2xl p-8 text-center border border-blue-100/60">
-              <h3 className="section-heading text-xl text-gray-900 mb-4">
-                この商品についてのお問い合わせ
-              </h3>
-              <div className="w-10 h-px bg-blue-200 mx-auto mb-4" />
-              <p className="text-gray-600 mb-6">
-                在庫確認や見積もりなど、お気軽にお問い合わせください。
-              </p>
-              <Link
-                href="/inquiry"
-                className="inline-block bg-blue-900 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
-              >
-                お問い合わせ
-              </Link>
+              {!hasStockData && (
+                <p className="mt-4 text-sm text-muted">在庫数についてはお問い合わせください。</p>
+              )}
             </div>
+          )}
+        </div>
 
-            {/* Back Link */}
-            <div className="mt-8 text-center">
-              <Link
-                href="/inventory"
-                className="text-blue-700 hover:text-blue-500 font-medium transition-colors"
-              >
-                ← 商品在庫案内に戻る
-              </Link>
-            </div>
-          </div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-14">
+          <Link href="/inventory" className="group inline-flex items-center gap-2 font-bold text-ai">
+            <svg className="w-4 h-4 transition-transform group-hover:-translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 12H5m6 6-6-6 6-6" />
+            </svg>
+            <span className="link-draw">在庫商品一覧に戻る</span>
+          </Link>
         </div>
       </section>
+
+      <ContactBand
+        title="この商品についてのお問い合わせ"
+        body="在庫確認や見積もりなど、お気軽にお問い合わせください。"
+        href={inquiryHref}
+      />
     </>
   );
 }

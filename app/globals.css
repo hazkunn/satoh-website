@@ -1,147 +1,125 @@
 @import "tailwindcss";
 
+/* SATOH design tokens ------------------------------------------------------
+   藍 (indigo) carries the brand, 紅白 (kohaku red) is kept for the one main
+   action per screen, and the grounds are flat white / steel grey. */
 :root {
-  --background: #f8fafc;
-  --foreground: #1e293b;
+  --background: #ffffff;
+  --foreground: #161b26;
+  --ink: #161b26;
+  --muted: #5a6375;
+  --line: #d9dee5;
+  --steel: #eef1f4;
+  --ai: #1a2945;
+  --ai-deep: #111b30;
+  --kohaku: #c8102e;
+  --kohaku-dark: #a30d25;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-steel: var(--steel);
+  --color-ai: var(--ai);
+  --color-ai-deep: var(--ai-deep);
+  --color-kohaku: var(--kohaku);
+  --color-kohaku-dark: var(--kohaku-dark);
+
+  --font-sans: var(--font-zen), "Hiragino Kaku Gothic ProN", "Yu Gothic",
+    "游ゴシック", system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
-  /* Japanese Mincho (serif) stack for premium headings — no web font download,
-     uses the device's native Mincho face. */
-  --font-mincho: "Hiragino Mincho ProN", "Yu Mincho", "游明朝", "Noto Serif JP",
-    "Georgia", serif;
+  --font-num: var(--font-barlow), var(--font-zen), sans-serif;
+  /* Kept under its old name so every page that still uses `font-mincho`
+     picks up the new heading face instead of the old serif. */
+  --font-mincho: var(--font-zen), "Hiragino Kaku Gothic ProN", "Yu Gothic",
+    sans-serif;
 
-  /* Decorative animation tokens (usable as animate-* utilities) */
-  --animate-float: float 7s ease-in-out infinite;
-  --animate-float-slow: float 11s ease-in-out infinite;
-  --animate-ken-burns: ken-burns 24s ease-out infinite alternate;
-  --animate-gradient-pan: gradient-pan 16s ease infinite;
-  --animate-spin-slow: spin 18s linear infinite;
-  --animate-shimmer: shimmer 2.8s linear infinite;
-  --animate-fade-up: fade-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
-  --animate-fade-in: fade-in 0.9s ease both;
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-18px); }
-}
-@keyframes ken-burns {
-  0% { transform: scale(1) translate(0, 0); }
-  100% { transform: scale(1.12) translate(-1.5%, -1%); }
-}
-@keyframes gradient-pan {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(28px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes accent-grow {
-  to { width: 3rem; }
+  /* The whole site was built on Tailwind's blue scale; remapping it to 藍
+     re-skins every page in one place. */
+  --color-blue-50: #f0f3f8;
+  --color-blue-100: #dce3ee;
+  --color-blue-200: #bac7dc;
+  --color-blue-300: #8fa3c3;
+  --color-blue-400: #6580a8;
+  --color-blue-500: #45628f;
+  --color-blue-600: #344e78;
+  --color-blue-700: #2a4066;
+  --color-blue-800: #213355;
+  --color-blue-900: #1a2945;
+  --color-blue-950: #111b30;
 }
 
 html {
   scroll-behavior: smooth;
+  /* Second guard next to the body one below. Setting it on the root element
+     removes the dependency on body -> viewport overflow propagation, which some
+     mobile browsers skip: an overflowing descendant then widened the document,
+     and the site's `fixed right-0` / `fixed left-0` chrome (AI widget tab,
+     social tab) got anchored to the *document* edge — i.e. off-screen.
+     `clip` (not `hidden`) on purpose: it leaves overflow-y alone, so the
+     viewport stays the document scroller and `sticky` keeps working. */
+  overflow-x: clip;
 }
 
 body {
+  /* Prevent horizontal scrolling on mobile. `clip` is preferred because it
+     does not create a scroll container (the sticky header keeps working).
+     The `hidden` line is a fallback for older browsers without `clip`
+     support; it propagates to the viewport, where sticky also works. */
+  overflow-x: hidden; /* fallback for browsers without `clip` support */
+  overflow-x: clip;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), "Hiragino Kaku Gothic ProN",
-    "Yu Gothic", "游ゴシック", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-sans);
+  line-height: 1.8;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
 ::selection {
-  background: #1e3a8a;
+  background: var(--ai);
   color: #fff;
 }
 
-/* Premium shared utilities ------------------------------------------------- */
-
-/* Refined section heading: Mincho serif, tight tracking, generous space below.
-   Apply via className="section-heading". */
-.section-heading {
-  font-family: var(--font-mincho);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-}
-
-/* Small uppercase "eyebrow" label above headings.
-   Apply via className="eyebrow". */
-.eyebrow {
-  text-transform: uppercase;
-  letter-spacing: 0.22em;
-  font-weight: 600;
-  font-size: 0.75rem;
-}
-
-/* Thin top accent bar for premium section separation.
-   Apply via className="accent-rule". */
-.accent-rule {
-  width: 3rem;
-  height: 2px;
-  background: linear-gradient(90deg, #1e3a8a, #3b82f6);
-  border-radius: 9999px;
-}
-
-/* Accent rule that grows in on render — pair with a <Reveal> parent.
-   Apply via className="accent-rule-anim". */
-.accent-rule-anim {
-  width: 0;
-  height: 2px;
-  background: linear-gradient(90deg, #1e3a8a, #3b82f6);
-  border-radius: 9999px;
-  animation: accent-grow 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* Diagonal light sweep on hover for premium buttons.
-   Apply via className="btn-sheen". */
-.btn-sheen {
-  position: relative;
-  overflow: hidden;
-}
-.btn-sheen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  transform: translateX(-130%);
-  background: linear-gradient(
-    110deg,
-    transparent 30%,
-    rgba(255, 255, 255, 0.35) 50%,
-    transparent 70%
-  );
-}
-.btn-sheen:hover::after {
-  animation: shimmer 0.9s ease;
-}
-
-/* Slowly panning gradient mesh for dark section backgrounds.
-   Apply via className="mesh-glow" with a gradient background. */
-.mesh-glow {
-  background-size: 200% 200%;
-  animation: gradient-pan 16s ease infinite;
-}
-
 /* Scroll reveal system ----------------------------------------------------- */
+
+/* Horizontal slide distance. It must never exceed the gutter that surrounds the
+   content column (`px-4` / `sm:px-6` / `lg:px-8`), otherwise an unrevealed card
+   that spans the full content width overhangs the viewport, the document grows
+   wider than the screen, and mobile browsers anchor `fixed right-0` chrome (the
+   AI widget tab) to the document edge instead of the screen edge — the tab then
+   sits off-screen until every reveal has played.
+   Below 640px there is no horizontal room to spare, so the same entrance plays
+   vertically (`--reveal-slide-drop`) and stays as noticeable. */
+:root {
+  --reveal-slide: 0px;
+  --reveal-slide-drop: 26px;
+}
+@media (min-width: 640px) {
+  :root {
+    --reveal-slide: 16px; /* gutter 24px */
+    --reveal-slide-drop: 0px;
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --reveal-slide: 28px; /* gutter 32px */
+    --reveal-slide-drop: 0px;
+  }
+}
+@media (min-width: 1536px) {
+  :root {
+    /* max-w-7xl (1280px) is centred here, so the slack is (100vw - 1280px) / 2
+       + 32px — comfortably past 44px. */
+    --reveal-slide: 44px;
+    --reveal-slide-drop: 0px;
+  }
+}
+
 /* Base hidden state; the .is-visible class (toggled by <Reveal>) animates in. */
 .reveal {
   opacity: 0;
@@ -158,10 +136,12 @@ body {
   transform: scale(0.92);
 }
 .reveal.reveal--slide-left {
-  transform: translateX(-44px);
+  transform: translateX(calc(-1 * var(--reveal-slide)))
+    translateY(var(--reveal-slide-drop));
 }
 .reveal.reveal--slide-right {
-  transform: translateX(44px);
+  transform: translateX(var(--reveal-slide))
+    translateY(var(--reveal-slide-drop));
 }
 .reveal.is-visible {
   opacity: 1;
@@ -182,4 +162,64 @@ body {
     opacity: 1 !important;
     transform: none !important;
   }
+}
+/* Home / redesign utilities ----------------------------------------------- */
+
+/* 紅白幕: the red-and-white curtain hung round every SATOH exhibition hall.
+   Used once, on the exhibition band. */
+.kohaku-stripe {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--kohaku) 0 28px,
+    #ffffff 28px 56px
+  );
+}
+
+/* Photo that zooms slightly inside its frame when its link is hovered. */
+.photo-frame {
+  overflow: hidden;
+  position: relative;
+  background: var(--steel);
+}
+.photo-frame img {
+  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+a:hover .photo-frame img,
+.photo-frame:hover img {
+  transform: scale(1.03);
+}
+
+/* Buttons step up on hover and press on click. */
+.btn-step {
+  transition: transform 0.18s ease, background-color 0.18s ease,
+    box-shadow 0.18s ease, color 0.18s ease;
+}
+.btn-step:hover {
+  transform: translateY(-2px);
+}
+.btn-step:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Underline that draws in on hover. */
+.link-draw {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  transition: background-size 0.35s ease;
+}
+.link-draw:hover,
+a:hover .link-draw {
+  background-size: 100% 1px;
+}
+
+/* One orchestrated entrance, hero only. */
+.enter {
+  animation: fade-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:focus-visible {
+  outline: 2px solid var(--kohaku);
+  outline-offset: 3px;
 }

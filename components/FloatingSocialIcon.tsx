@@ -37,7 +37,7 @@ export default function FloatingSocialIcon() {
 
   return (
     <div
-      className="fixed bottom-20 left-0 z-50"
+      className="fixed bottom-20 left-0 z-50 overflow-hidden"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >

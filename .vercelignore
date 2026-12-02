@@ -1,0 +1,30 @@
+# Local photos destined for Cloudflare R2 — NOT server data, never upload.
+# (short prefix pattern — vercelignore matching struggles with spaces/parens/apostrophes)
+/R2*
+
+# Local stock data (dev only — R2 in production)
+/data
+
+# Read-only Excel source catalog (local scripts only)
+/excel*
+
+# Local dev/diagnostic artifacts (never upload)
+/logs.json
+/logs.txt
+/tsc.txt
+/dry-run.txt
+/sensitive-check.txt
+/tsconfig.tsbuildinfo
+/scripts/_t.ts
+/scripts/_t2.ts
+/scripts/sample-compressed.webp
+/scripts/sample-original.jpg
+
+# secrets
+.env*
+
+# build artifacts
+.next
+node_modules
+.vercel
+_backup

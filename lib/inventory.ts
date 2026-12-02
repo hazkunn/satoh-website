@@ -32,6 +32,17 @@ import {
   weldingCapSeries,
   type WeldingCapModel,
 } from "./weldingCapModelsData";
+import {
+  hoseBandModelData,
+  hoseBandSeries,
+  type HoseBandModel,
+} from "./hoseBandModelsData";
+import {
+  socketModelData,
+  socketSeries,
+  type SocketModel,
+} from "./socketModelsData";
+import { getProductPhotoUrl } from "./productPhotos";
 
 // Unified belt model type for all belt varieties (V-belt, wedge belt, etc.)
 export type BeltModel = VBeltModel | WedgeBeltModel;
@@ -40,7 +51,9 @@ export type AnyModel =
   | GreaseNippleModel
   | ReliefNippleModel
   | RingJointModel
-  | WeldingCapModel;
+  | WeldingCapModel
+  | HoseBandModel
+  | SocketModel;
 
 export type Spec = { label: string; value: string };
 
@@ -161,6 +174,23 @@ const inventoryDataRaw: ListingCategory[] = [
                   "FKK製 SGP突合せ溶接キャップ。黒（素地・SGPC）と白（溶融亜鉛メッキ・SGPWC）の2仕様。15A～300A、JIS B 2311準拠。",
                 series: weldingCapSeries.map((s) => ({
                   name: `FKK ${s.name}`,
+                  slug: s.slug,
+                  series: s.name,
+                })),
+              },
+            ],
+          },
+          {
+            productType: "ねじ込みソケット",
+            description:
+              "ねじ込み式鋼管継手のストレートソケットは、両端を管用テーパねじ（PT/Rc）で接続し、同呼び径の鋼管を直管状に結合する継手です。JIS B 2316（ねじ込み式鋼管継手）準拠。SS鋼管（一般配管用鋼管）用、6A～150Aの豊富なサイズ展開。",
+            brands: [
+              {
+                brand: "汎用品（一般）",
+                description:
+                  "汎用品のSS鋼管用ねじ込みソケット（ストレート）。JIS B 2316準拠、6A～150Aのサイズ展開。両端PTねじ込み式で配管を直管結合。",
+                series: socketSeries.map((s) => ({
+                  name: s.name,
                   slug: s.slug,
                   series: s.name,
                 })),
@@ -306,7 +336,31 @@ const inventoryDataRaw: ListingCategory[] = [
   {
     category: "ホース類",
     description: "各種ホース類",
-    subCategories: [],
+    subCategories: [
+      {
+        subCategory: "ホース継手",
+        description: "ホースバンド（クランプバンド）等のホース締付継手",
+        productTypes: [
+          {
+            productType: "ホースバンド",
+            description:
+              "ホースバンド（クランプバンド）は、ワームドライブ（ねじ回し）式でホースを配管・継手に締め付ける金具です。亜鉛メッキ鋼板（メッキ）とステンレス鋼（SUS304）の2材質、適合ホース外径 8〜320 mm までの豊富なサイズ展開。バンド幅 9 mm / 12 mm。",
+            brands: [
+              {
+                brand: "汎用品（一般）",
+                description:
+                  "汎用品のホースバンド（クランプバンド）。亜鉛メッキ鋼板（メッキ）とステンレス鋼（SUS304）の2材質、適合ホース外径 8〜320 mm までの豊富なサイズ展開。ワームドライブ式で微調整可能。",
+                series: hoseBandSeries.map((s) => ({
+                  name: s.name,
+                  slug: s.slug,
+                  series: s.name,
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    ],
   },
 ];
 
@@ -361,6 +415,7 @@ export function getAllCategories() {
               series: item.series,
               brand: br.brand,
               category,
+              photoUrl: getProductPhotoUrl(item.slug),
             };
           }),
         })),
@@ -610,6 +665,72 @@ const detailedProducts: Record<string, Product> = {
       ];
     })
   ),
+
+  // ── 汎用品 ホースバンド (generic hose bands / clamp bands) ──────
+  // Auto-generated from hoseBandSeries + hoseBandModelData
+  ...Object.fromEntries(
+    hoseBandSeries.map((s) => {
+      const models = hoseBandModelData
+        .filter((m) => m.seriesSlug === s.slug)
+        .map((m) => m.urlCode);
+      const materialDesc = s.material === "メッキ"
+        ? "亜鉛メッキ鋼板（一般的な水・空気配管向け）"
+        : "ステンレス鋼 SUS304（耐食性・食品衛生向け）";
+      return [
+        s.slug,
+        {
+          slug: s.slug,
+          name: s.name,
+          category: "ホース継手",
+          maker: "汎用品（一般）",
+          series: s.name,
+          description: `汎用品の${s.name}（クランプバンド）。材質：${materialDesc}。ワームドライブ（ねじ回し）式でホースを配管・継手に締め付け、適合ホース外径 8〜320 mm までの豊富なサイズ展開。バンド幅 9 mm / 12 mm。`,
+          models,
+          specifications: [
+            { label: "メーカー", value: "汎用品（一般）" },
+            { label: "商品種類", value: "ホースバンド（クランプバンド）" },
+            { label: "材質", value: s.material === "メッキ" ? "亜鉛メッキ鋼板" : "ステンレス鋼 SUS304" },
+            { label: "締付方式", value: "ワームドライブ（ねじ回し）式" },
+            { label: "バンド幅", value: "9 mm / 12 mm" },
+            { label: "適合ホース外径", value: "8 ～ 320 mm" },
+            { label: "サイズ記号", value: "000 ～ 12-1/2" },
+            { label: "単位", value: "ヶ" },
+          ],
+        } satisfies Product,
+      ];
+    })
+  ),
+
+  // ── 汎用品 SS鉄ソケット (generic SS-steel threaded sockets) ──────
+  // Auto-generated from socketSeries + socketModelData
+  ...Object.fromEntries(
+    socketSeries.map((s) => {
+      const models = socketModelData
+        .filter((m) => m.seriesSlug === s.slug)
+        .map((m) => m.urlCode);
+      return [
+        s.slug,
+        {
+          slug: s.slug,
+          name: s.name,
+          category: "配管継手",
+          maker: "汎用品（一般）",
+          series: s.name,
+          description: `汎用品の${s.name}。両端を管用テーパねじ（PT/Rc）で接続し、同呼び径のSS鋼管（一般配管用鋼管）を直管状に結合するねじ込み式鋼管継手。JIS B 2316準拠、6A～150Aの豊富なサイズ展開。`,
+          models,
+          specifications: [
+            { label: "メーカー", value: "汎用品（一般）" },
+            { label: "商品種類", value: "ねじ込み式鋼管継手（ストレートソケット）" },
+            { label: "規格", value: "JIS B 2316（ねじ込み式鋼管継手）" },
+            { label: "適用管", value: "SS鋼管（一般配管用鋼管）" },
+            { label: "ねじ", value: "管用テーパねじ PT（Rc）" },
+            { label: "サイズ展開", value: "6A ～ 150A" },
+            { label: "単位", value: "ヶ" },
+          ],
+        } satisfies Product,
+      ];
+    })
+  ),
 };
 
 export function getProductBySlug(slug: string): Product | undefined {
@@ -781,6 +902,20 @@ function isWeldingCapSlug(slug: string): boolean {
 }
 
 /**
+ * Check if a slug is a hose-band series.
+ */
+function isHoseBandSlug(slug: string): boolean {
+  return hoseBandSeries.some((s) => s.slug === slug);
+}
+
+/**
+ * Check if a slug is a socket series.
+ */
+function isSocketSlug(slug: string): boolean {
+  return socketSeries.some((s) => s.slug === slug);
+}
+
+/**
  * Get grease nipple model by URL code.
  */
 export function getGreaseNippleModelByCode(code: string): GreaseNippleModel | undefined {
@@ -813,6 +948,22 @@ export function getWeldingCapModelByCode(code: string): WeldingCapModel | undefi
 }
 
 /**
+ * Get hose-band model by URL code.
+ */
+export function getHoseBandModelByCode(code: string): HoseBandModel | undefined {
+  const lower = code.toLowerCase();
+  return hoseBandModelData.find((m) => m.urlCode.toLowerCase() === lower);
+}
+
+/**
+ * Get socket model by URL code.
+ */
+export function getSocketModelByCode(code: string): SocketModel | undefined {
+  const lower = code.toLowerCase();
+  return socketModelData.find((m) => m.urlCode.toLowerCase() === lower);
+}
+
+/**
  * Get model data by code (unified — all product types).
  */
 export function getModelByCode(code: string): AnyModel | undefined {
@@ -821,7 +972,9 @@ export function getModelByCode(code: string): AnyModel | undefined {
     getGreaseNippleModelByCode(code) ??
     getReliefNippleModelByCode(code) ??
     getRingJointModelByCode(code) ??
-    getWeldingCapModelByCode(code)
+    getWeldingCapModelByCode(code) ??
+    getHoseBandModelByCode(code) ??
+    getSocketModelByCode(code)
   );
 }
 
@@ -853,6 +1006,16 @@ export function getModelByCodeForSlug(code: string, slug: string): AnyModel | un
       (m) => m.urlCode.toLowerCase() === lower && m.seriesSlug === slug
     );
   }
+  if (isHoseBandSlug(slug)) {
+    return hoseBandModelData.find(
+      (m) => m.urlCode.toLowerCase() === lower && m.seriesSlug === slug
+    );
+  }
+  if (isSocketSlug(slug)) {
+    return socketModelData.find(
+      (m) => m.urlCode.toLowerCase() === lower && m.seriesSlug === slug
+    );
+  }
   // For belts, the global lookup is safe (codes are unique per type)
   return getVBeltModelByCode(code);
 }
@@ -881,6 +1044,16 @@ export function getModelCodesForSlug(slug: string): string[] {
       .filter((m) => m.seriesSlug === slug)
       .map((m) => m.urlCode);
   }
+  if (isHoseBandSlug(slug)) {
+    return hoseBandModelData
+      .filter((m) => m.seriesSlug === slug)
+      .map((m) => m.urlCode);
+  }
+  if (isSocketSlug(slug)) {
+    return socketModelData
+      .filter((m) => m.seriesSlug === slug)
+      .map((m) => m.urlCode);
+  }
   return getVBeltModelCodesForSlug(slug);
 }
 
@@ -894,6 +1067,8 @@ export function getProductSlugsWithModels(): string[] {
     ...reliefNippleSeries.map((s) => s.slug),
     ...ringJointSeries.map((s) => s.slug),
     ...weldingCapSeries.map((s) => s.slug),
+    ...hoseBandSeries.map((s) => s.slug),
+    ...socketSeries.map((s) => s.slug),
   ];
 }
 
@@ -989,6 +1164,44 @@ function getWeldingCapSpecs(wc: WeldingCapModel): Spec[] {
 }
 
 /**
+ * Build specifications for a specific hose-band model.
+ */
+function getHoseBandSpecs(hb: HoseBandModel): Spec[] {
+  const materialDesc = hb.material === "メッキ"
+    ? "亜鉛メッキ鋼板"
+    : "ステンレス鋼 SUS304";
+  return [
+    { label: "メーカー", value: "汎用品（一般）" },
+    { label: "商品番号", value: hb.code },
+    { label: "商品種類", value: "ホースバンド（クランプバンド）" },
+    { label: "材質", value: materialDesc },
+    { label: "締付方式", value: "ワームドライブ（ねじ回し）式" },
+    { label: "適合ホース外径", value: `${hb.hoseOdRange} mm（${hb.hoseOdMin}〜${hb.hoseOdMax} mm）` },
+    { label: "サイズ記号", value: hb.sizeCode },
+    { label: "バンド幅", value: `${hb.bandWidthMm} mm` },
+    { label: "単位", value: hb.unit },
+  ];
+}
+
+/**
+ * Build specifications for a specific socket model.
+ */
+function getSocketSpecs(sk: SocketModel): Spec[] {
+  return [
+    { label: "メーカー", value: "汎用品（一般）" },
+    { label: "商品番号", value: sk.code },
+    { label: "商品種類", value: "ねじ込み式鋼管継手（ストレートソケット）" },
+    { label: "規格", value: "JIS B 2316（ねじ込み式鋼管継手）" },
+    { label: "適用管", value: "SS鋼管（一般配管用鋼管）" },
+    { label: "A呼称", value: sk.nominalSize },
+    { label: "ねじ", value: "管用テーパねじ PT（Rc）" },
+    { label: "全長（L）", value: `${sk.overallLengthMm} mm` },
+    { label: "有効ねじ長さ", value: `${sk.effectiveThreadMm} mm` },
+    { label: "単位", value: sk.unit },
+  ];
+}
+
+/**
  * Build specifications for a specific model (unified).
  * Handles V-belts, wedge belts, grease nipples, relief nipples,
  * ring joints, and welding caps.
@@ -1008,6 +1221,12 @@ export function getModelSpecs(code: string): Spec[] | undefined {
 
   const wc = getWeldingCapModelByCode(code);
   if (wc) return getWeldingCapSpecs(wc);
+
+  const hb = getHoseBandModelByCode(code);
+  if (hb) return getHoseBandSpecs(hb);
+
+  const sk = getSocketModelByCode(code);
+  if (sk) return getSocketSpecs(sk);
 
   return getVBeltModelSpecs(code);
 }
@@ -1044,6 +1263,20 @@ export function getModelSpecsForSlug(code: string, slug: string): Spec[] | undef
       (m) => m.urlCode.toLowerCase() === lower && m.seriesSlug === slug
     );
     if (wc) return getWeldingCapSpecs(wc);
+    return undefined;
+  }
+  if (isHoseBandSlug(slug)) {
+    const hb = hoseBandModelData.find(
+      (m) => m.urlCode.toLowerCase() === lower && m.seriesSlug === slug
+    );
+    if (hb) return getHoseBandSpecs(hb);
+    return undefined;
+  }
+  if (isSocketSlug(slug)) {
+    const sk = socketModelData.find(
+      (m) => m.urlCode.toLowerCase() === lower && m.seriesSlug === slug
+    );
+    if (sk) return getSocketSpecs(sk);
     return undefined;
   }
   return getVBeltModelSpecs(code);

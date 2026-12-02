@@ -1,5 +1,12 @@
-import Link from "next/link";
+import type { Metadata } from "next";
+import PageHeader from "@/components/PageHeader";
+import ContactBand from "@/components/ContactBand";
 import Reveal from "@/components/Reveal";
+
+export const metadata: Metadata = {
+  title: "取引メーカー | サトー産業",
+  description: "サトー産業の主な取引メーカー。油圧・空圧機器、切削工具、機構部品、測定機器、電気・電子部品、工場設備。",
+};
 
 const manufacturers = [
   {
@@ -25,7 +32,7 @@ const manufacturers = [
     companies: [
       "THK株式会社",
       "日本ベアリング株式会社",
-      "ミスミ株式会社",
+      "株式会社ミスミ",
       "椿本チエイン株式会社",
     ],
   },
@@ -61,91 +68,39 @@ const manufacturers = [
 export default function ManufacturersPage() {
   return (
     <>
-      {/* Page Header */}
-      <section className="relative bg-blue-950 text-white py-16 md:py-20 overflow-hidden">
-        <div
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(59,130,246,0.15),transparent_55%)] mesh-glow"
-          aria-hidden="true"
-        />
-        <div
-          className="absolute -bottom-16 -left-10 w-72 h-72 rounded-full bg-blue-500/10 blur-3xl animate-float-slow"
-          aria-hidden="true"
-        />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <Reveal variant="fade-up">
-            <p className="eyebrow text-blue-300 mb-4">PARTNERS</p>
-            <h1 className="font-mincho text-3xl md:text-4xl font-semibold mb-5 tracking-tight">
-              取引メーカー
-            </h1>
-            <div className="accent-rule-anim mb-5" />
-            <p className="text-blue-200/90 max-w-2xl leading-relaxed">
-              サトー産業は、国内外の優れたメーカーと強固なパートナーシップを築き、
-              お客様に高品質な製品をお届けしております。
-            </p>
-          </Reveal>
-        </div>
-      </section>
+      <PageHeader
+        title="取引メーカー"
+        crumbs={[{ label: "取引メーカー" }]}
+        lead="国内外のメーカーとの取引を通じて、工場で使う資材・設備機器をお届けしています。"
+        image={{ src: "/images/site/booth-overhead.webp", alt: "展示会のメーカーブース", position: "object-center" }}
+      />
 
-      {/* Breadcrumb */}
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-          <Link href="/" className="text-sm text-blue-700 hover:text-blue-500 transition-colors">
-            ホーム
-          </Link>
-          <span className="text-sm text-gray-400 mx-2">{">"}</span>
-          <span className="text-sm text-gray-600">取引メーカー</span>
-        </div>
-      </div>
-
-      {/* Content */}
-      <section className="py-16 md:py-20">
+      <section className="py-20 md:py-28">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {manufacturers.map((category, i) => (
-              <Reveal
-                key={category.category}
-                variant="scale-up"
-                delay={(i % 3) * 100}
-                className="h-full"
-              >
-                <div className="group bg-white rounded-2xl shadow-sm border border-gray-100 p-8 hover:shadow-lg hover:-translate-y-1 transition-all duration-300 h-full overflow-hidden relative">
-                  <span className="absolute top-0 left-0 h-0.5 w-0 bg-gradient-to-r from-blue-700 to-blue-400 transition-all duration-500 group-hover:w-full" />
-                  <h2 className="font-mincho text-lg font-semibold text-blue-900 mb-6 pb-4 border-b border-gray-200 tracking-tight">
-                    {category.category}
-                  </h2>
-                  <ul className="space-y-3">
-                    {category.companies.map((company) => (
-                      <li
-                        key={company}
-                        className="text-gray-700 hover:text-blue-700 hover:translate-x-1 cursor-default transition-all duration-200"
-                      >
-                        {company}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-14">
+            {manufacturers.map((group, i) => (
+              <Reveal key={group.category} variant="fade-up" delay={(i % 3) * 80}>
+                <h2 className="text-lg font-bold text-ink pb-4 border-b-2 border-ink">{group.category}</h2>
+                <ul>
+                  {group.companies.map((c) => (
+                    <li key={c} className="py-3.5 border-b border-line text-ink text-[15px]">
+                      {c}
+                    </li>
+                  ))}
+                </ul>
               </Reveal>
             ))}
           </div>
-
-          <Reveal variant="scale-up" className="mt-12">
-            <div className="bg-gradient-to-br from-blue-50 to-slate-50 rounded-2xl p-8 text-center border border-blue-100/60">
-              <p className="text-gray-700 mb-4">
-                上記は一例です。その他多数のメーカー製品を取り扱っております。
-              </p>
-              <p className="text-gray-700 mb-6">
-                取り扱いメーカーについての詳細は、お気軽にお問い合わせください。
-              </p>
-              <Link
-                href="/company"
-                className="btn-sheen inline-block bg-blue-900 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
-              >
-                お問い合わせ
-              </Link>
-            </div>
-          </Reveal>
+          <p className="mt-14 text-muted text-sm leading-relaxed">
+            ※上記は一例です。掲載のないメーカーの製品も、お気軽にお問い合わせください。
+          </p>
         </div>
       </section>
+
+      <ContactBand
+        title="メーカーがわからなくても、大丈夫です。"
+        body="銘板の写真や使用箇所など、わかる範囲の情報からお探しします。"
+      />
     </>
   );
 }

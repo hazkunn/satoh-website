@@ -133,3 +133,21 @@ export async function writeStockJson(data: StockData): Promise<void> {
   });
   await client.send(command);
 }
+/** Read any JSON document from R2; returns `fallback` when the key doesn't exist yet. */
+export async function readR2Json<T>(key: string, fallback: T): Promise<T> {
+  try {
+    const res = await getR2Client().send(new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }));
+    return JSON.parse(await res.Body!.transformToString("utf-8")) as T;
+  } catch (err: unknown) {
+    const name = (err as { name?: string; Code?: string }).name ?? (err as { Code?: string }).Code;
+    if (name && NoSuchKeyErrorNames.has(name)) return fallback;
+    throw err;
+  }
+}
+
+/** Write any JSON document to R2. */
+export async function writeR2Json(key: string, data: unknown): Promise<void> {
+  await getR2Client().send(
+    new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, Body: JSON.stringify(data), ContentType: "application/json" }),
+  );
+}

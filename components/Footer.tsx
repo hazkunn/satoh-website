@@ -1,77 +1,63 @@
 import Link from "next/link";
-import Reveal from "@/components/Reveal";
+
+const menu = [
+  { href: "/", label: "ホーム" },
+  { href: "/services", label: "サービス" },
+  { href: "/inventory", label: "在庫商品" },
+  { href: "/manufacturers", label: "取引メーカー" },
+  { href: "/exhibition", label: "展示会" },
+  { href: "/company", label: "会社概要" },
+  { href: "/inquiry", label: "お問い合わせ" },
+];
 
 export default function Footer() {
   return (
-    <footer className="bg-blue-950 text-white mt-auto relative overflow-hidden">
-      {/* Subtle animated decorative glow */}
-      <div
-        className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(59,130,246,0.12),transparent_45%)] mesh-glow"
-        aria-hidden="true"
-      />
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-          {/* Company Info */}
-          <Reveal variant="fade-up">
-            <div className="flex items-baseline space-x-2.5 mb-5">
-              <h3 className="font-mincho text-xl font-semibold tracking-tight">
-                サトー産業
-              </h3>
-              <span className="text-[10px] font-medium text-blue-300/70 tracking-[0.3em] uppercase">
-                SATO&nbsp;SANGYO
+    <footer className="bg-ai-deep text-white mt-auto">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-12">
+          <div className="md:col-span-5">
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="grid place-items-center w-9 h-9 bg-white text-ai font-num text-xl font-bold leading-none"
+              >
+                S
+              </span>
+              <span className="flex flex-col leading-none">
+                <span className="text-[19px] font-black tracking-[0.06em]">サトー産業</span>
+                <span className="font-num text-[11px] font-semibold tracking-[0.18em] text-white/55 mt-1">
+                  SATOH INDUSTRIES
+                </span>
               </span>
             </div>
-            <div className="accent-rule mb-5" />
-            <p className="text-blue-200/80 text-sm leading-relaxed">
-              信頼と実績の商社として、お客様のビジネスを
-              トータルにサポートいたします。
+            <p className="text-white/70 text-sm leading-loose mt-6 max-w-sm">
+              愛媛県四国中央市の産業資材・設備機器の商社です。
+              型番がわからない部品、廃番品の代替品探しからご相談ください。
             </p>
-          </Reveal>
+          </div>
 
-          {/* Quick Links */}
-          <Reveal variant="fade-up" delay={120}>
-            <h3 className="font-mincho text-lg font-semibold mb-5 tracking-tight">
-              メニュー
-            </h3>
-            <div className="w-8 h-px bg-blue-700/60 mb-5" />
-            <ul className="space-y-3">
-              {[
-                { href: "/", label: "ホーム" },
-                { href: "/manufacturers", label: "取引メーカー" },
-                { href: "/services", label: "サービス紹介" },
-                { href: "/inventory", label: "商品在庫案内" },
-                { href: "/company", label: "会社概要" },
-                { href: "/inquiry", label: "お問い合わせ" },
-              ].map((item) => (
+          <nav className="md:col-span-4" aria-label="フッターメニュー">
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-3">
+              {menu.map((item) => (
                 <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className="inline-block text-blue-200/80 hover:text-white text-sm transition-all duration-200 hover:translate-x-1"
-                  >
+                  <Link href={item.href} className="link-draw text-sm text-white/75 hover:text-white">
                     {item.label}
                   </Link>
                 </li>
               ))}
             </ul>
-          </Reveal>
+          </nav>
 
-          {/* Contact */}
-          <Reveal variant="fade-up" delay={240}>
-            <h3 className="font-mincho text-lg font-semibold mb-5 tracking-tight">
-              お問い合わせ
-            </h3>
-            <div className="w-8 h-px bg-blue-700/60 mb-5" />
-            <div className="text-blue-200/80 text-sm space-y-3">
-              <p>営業時間: 平日 9:00 - 17:00</p>
-              <p>定休日: 土・日・祝日</p>
-            </div>
-          </Reveal>
+          <div className="md:col-span-3 text-sm text-white/75 space-y-2">
+            <p className="text-white font-bold mb-3">営業時間</p>
+            <p>平日 9:00〜17:00</p>
+            <p>土・日・祝日 休み</p>
+            <p className="pt-3">愛媛県四国中央市三島宮川</p>
+          </div>
         </div>
 
-        <div className="border-t border-blue-900/80 mt-12 pt-8 text-center text-blue-300/70 text-xs tracking-wide">
-          <p>
-            &copy; {new Date().getFullYear()} サトー産業. All rights reserved.
-          </p>
+        <div className="border-t border-white/10 mt-14 pt-6 text-white/45 text-xs font-num tracking-wide">
+          &copy; {new Date().getFullYear()} SATOH INDUSTRIES CO., LTD.
         </div>
       </div>
     </footer>

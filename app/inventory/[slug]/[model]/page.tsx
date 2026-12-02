@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import type { Metadata } from "next";
 import {
   getProductBySlug,
   getModelByCode,
@@ -8,6 +9,10 @@ import {
   getModelCodesForSlug,
 } from "@/lib/inventory";
 import { getStockBySlugAndModel } from "@/lib/loadInventory";
+import PageHeader from "@/components/PageHeader";
+import ContactBand from "@/components/ContactBand";
+import StockBadge from "@/components/StockBadge";
+import { AddToShiire } from "@/components/shiire/ShiireMode";
 
 export function generateStaticParams() {
   // Generate params for all models (belts + grease nipples) across all product slugs
@@ -18,6 +23,21 @@ export function generateStaticParams() {
     }
   }
   return params;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string; model: string }>;
+}): Promise<Metadata> {
+  const { slug, model } = await params;
+  const product = getProductBySlug(slug);
+  const modelData = getModelByCode(model);
+  if (!product || !modelData) return {};
+  return {
+    title: `${modelData.code}（${product.name}） | サトー産業`,
+    description: `${product.name} ${modelData.code} の仕様と在庫。在庫確認・お見積もりはお気軽にお問い合わせください。`,
+  };
 }
 
 // Revalidate periodically so stock numbers refresh from R2.
@@ -53,6 +73,13 @@ export default async function ModelPage({
   if ("outerLengthInch" in modelData) {
     // Standard V-belt
     description = `三ツ星（Mitsuboshi）スタンダードVベルト ${modelData.code} の仕様詳細ページです。外周長さ ${modelData.outerLengthInch} インチ（${modelData.outerLengthMm} mm）、${modelData.type}形のVベルトです。JIS K6323 規格適合品。`;
+  } else if ("hoseOdRange" in modelData) {
+    // Hose band (clamp band)
+    const materialDesc = modelData.material === "メッキ" ? "亜鉛メッキ鋼板" : "ステンレス鋼 SUS304";
+    description = `汎用品のホースバンド（クランプバンド）${modelData.code} の仕様詳細ページです。材質：${materialDesc}、適合ホース外径 ${modelData.hoseOdRange} mm（${modelData.hoseOdMin}〜${modelData.hoseOdMax} mm）、バンド幅 ${modelData.bandWidthMm} mm。ワームドライブ式でホースを配管・継手に締め付ける金具です。`;
+  } else if ("overallLengthMm" in modelData) {
+    // SS-steel threaded socket (JIS B 2316)
+    description = `汎用品のSS鋼管用ねじ込みソケット ${modelData.code} の仕様詳細ページです。A呼称 ${modelData.nominalSize}、全長 ${modelData.overallLengthMm} mm、有効ねじ長さ ${modelData.effectiveThreadMm} mm。両端PTねじ込み式で同呼び径の鋼管を直管結合する継手です。JIS B 2316準拠。`;
   } else if ("nominalSize" in modelData) {
     // SGP welding cap
     const finishDesc = modelData.finish === "黒" ? "黒（素地）" : "白（溶融亜鉛メッキ）";
@@ -72,142 +99,66 @@ export default async function ModelPage({
     description = `三ツ星（Mitsuboshi）狭角Vベルト ${modelData.code} の仕様詳細ページです。外周長さ ${modelData.outerLengthMm} mm、${modelData.type}形の狭角Vベルトです。RMAIP規格準拠品。`;
   }
 
+
   return (
     <>
-      {/* Breadcrumb */}
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-          <Link href="/" className="text-sm text-blue-700 hover:text-blue-500 transition-colors">
-            ホーム
-          </Link>
-          <span className="text-sm text-gray-400 mx-2">{">"}</span>
-          <Link
-            href="/inventory"
-            className="text-sm text-blue-700 hover:text-blue-500 transition-colors"
-          >
-            商品在庫案内
-          </Link>
-          <span className="text-sm text-gray-400 mx-2">{">"}</span>
-          <Link
-            href={`/inventory/${slug}`}
-            className="text-sm text-blue-700 hover:text-blue-500 transition-colors"
-          >
-            {product.name}
-          </Link>
-          <span className="text-sm text-gray-400 mx-2">{">"}</span>
-          <span className="text-sm text-gray-600">{modelData.code}</span>
+      <PageHeader
+        title={modelData.code}
+        crumbs={[
+          { href: "/inventory", label: "在庫商品" },
+          { href: `/inventory/${slug}`, label: product.name },
+          { label: modelData.code },
+        ]}
+        lead={description}
+      >
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center h-9 px-4 border border-white/30 text-sm text-white/85">
+            {product.maker} — {product.series}
+          </span>
+          <StockBadge
+            state={!hasStockData ? "unknown" : inStock ? "in" : "out"}
+            label={!hasStockData ? "在庫情報はお問い合わせください" : inStock ? `在庫 ${stock} 点` : "在庫切れ"}
+          />
+          <AddToShiire slug={slug} model={modelData.code} name={product.name} maker={product.maker} stock={stock} size="lg" />
         </div>
-      </div>
+      </PageHeader>
 
-      {/* Model Detail */}
-      <section className="py-16 md:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-4xl mx-auto">
-            {/* Header */}
-            <div className="mb-8">
-              <span className="inline-block bg-blue-50 text-blue-800 text-sm font-semibold px-4 py-1.5 rounded-full mb-4 border border-blue-100">
-                {product.maker} — {product.series}
-              </span>
-              <h1 className="font-mincho text-3xl md:text-4xl font-semibold text-gray-900 mb-2 tracking-tight">
-                {modelData.code}
-              </h1>
-              <div className="w-10 h-px bg-blue-200 mb-4" />
-              <p className="text-lg text-gray-500 mb-2">
-                {product.name}
-              </p>
-              <p className="text-base text-gray-600 leading-relaxed">
-                {description}
-              </p>
-
-              {/* Stock badge */}
-              <div className="mt-4">
-                {hasStockData ? (
-                  <span
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold ${
-                      inStock
-                        ? "bg-green-100 text-green-800"
-                        : "bg-red-100 text-red-700"
-                    }`}
-                  >
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full ${
-                        inStock ? "bg-green-500" : "bg-red-500"
-                      }`}
-                    />
-                    {inStock ? `在庫 ${stock} 点` : "在庫切れ"}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold bg-gray-100 text-gray-600">
-                    <span className="w-2.5 h-2.5 rounded-full bg-gray-400" />
-                    在庫情報はお問い合わせください
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Specifications */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-8">
-              <div className="bg-gradient-to-r from-blue-900 to-blue-800 px-6 py-4">
-                <h2 className="font-mincho text-lg font-semibold text-white tracking-tight">
-                  {modelData.code} 仕様詳細
-                </h2>
-              </div>
-              <div className="p-6">
-                <table className="w-full">
-                  <tbody>
-                    {specs.map((spec, index) => (
-                      <tr
-                        key={spec.label}
-                        className={index % 2 === 0 ? "bg-gray-50" : "bg-white"}
-                      >
-                        <td className="px-4 py-3 text-sm font-semibold text-gray-700 w-1/3 border-b border-gray-200">
-                          {spec.label}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-gray-600 border-b border-gray-200">
-                          {spec.value}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* CTA */}
-            <div className="bg-gradient-to-br from-blue-50 to-slate-50 rounded-2xl p-8 text-center border border-blue-100/60">
-              <h3 className="section-heading text-xl text-gray-900 mb-4">
-                {modelData.code} についてのお問い合わせ
-              </h3>
-              <div className="w-10 h-px bg-blue-200 mx-auto mb-4" />
-              <p className="text-gray-600 mb-6">
-                在庫確認や見積もりなど、お気軽にお問い合わせください。
-              </p>
-              <Link
-                href={`/inquiry?model=${modelData.code}`}
-                className="inline-block bg-blue-900 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
-              >
-                お問い合わせ
+      <section className="py-14 md:py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 lg:gap-16">
+          <div className="lg:col-span-4">
+            <h2 className="text-2xl md:text-3xl font-bold text-ink leading-tight">仕様詳細</h2>
+            <p className="mt-3 text-muted">{product.name}</p>
+            <div className="mt-8 flex flex-col items-start gap-4">
+              <Link href={`/inventory/${slug}`} className="group inline-flex items-center gap-2 font-bold text-ai">
+                <svg className="w-4 h-4 transition-transform group-hover:-translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 12H5m6 6-6-6 6-6" />
+                </svg>
+                <span className="link-draw">{product.name} の型番一覧</span>
               </Link>
-            </div>
-
-            {/* Back Links */}
-            <div className="mt-8 text-center space-x-4">
-              <Link
-                href={`/inventory/${slug}`}
-                className="text-blue-700 hover:text-blue-500 font-medium transition-colors"
-              >
-                ← {product.name} に戻る
-              </Link>
-              <Link
-                href="/inventory"
-                className="text-blue-700 hover:text-blue-500 font-medium transition-colors"
-              >
-                ← 商品在庫案内に戻る
+              <Link href="/inventory" className="text-sm text-muted hover:text-ink">
+                <span className="link-draw">在庫商品一覧に戻る</span>
               </Link>
             </div>
           </div>
+          <dl className="lg:col-span-8 border-t-2 border-ink">
+            {specs.map((spec) => (
+              <div
+                key={spec.label}
+                className="grid grid-cols-[7rem_1fr] sm:grid-cols-[12rem_1fr] gap-4 py-4 border-b border-line text-[15px]"
+              >
+                <dt className="font-bold text-muted">{spec.label}</dt>
+                <dd className="text-ink">{spec.value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
+
+      <ContactBand
+        title={`${modelData.code} についてのお問い合わせ`}
+        body="在庫確認や見積もりなど、お気軽にお問い合わせください。"
+        href={`/inquiry?model=${encodeURIComponent(modelData.code)}`}
+      />
     </>
   );
 }

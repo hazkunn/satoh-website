@@ -16,6 +16,16 @@ const MAX_IMAGES_PER_CONVO = 3;
 const MAX_MESSAGES = 50;
 const MAX_CHARS_TOTAL = 50000;
 
+// Time-based "contemplating" messages shown while the vision API responds.
+// Stage advances every 5s so the user isn't staring at a single sentence.
+const LOADING_MESSAGES = [
+  "画像を解析しています…",
+  "製品を特定しています…",
+  "在庫を照合しています…",
+  "もう少しお待ちください…",
+  "ただいま処理中です。もうしばらくお待ちください…",
+];
+
 function loadMessages(): Message[] {
   if (typeof window === "undefined") return [];
   try {
@@ -46,11 +56,23 @@ export default function AiWidget() {
   });
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingStage, setLoadingStage] = useState(0);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  // Advance the "contemplating" message every 5s while loading, so the
+  // user isn't staring at a single static sentence. The stage is reset to
+  // 0 in handleSend right before loading starts (see setLoadingStage(0)).
+  useEffect(() => {
+    if (!isLoading) return;
+    const t = setInterval(() => {
+      setLoadingStage((s) => (s < LOADING_MESSAGES.length - 1 ? s + 1 : s));
+    }, 5000);
+    return () => clearInterval(t);
+  }, [isLoading]);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -122,6 +144,7 @@ export default function AiWidget() {
     setInput("");
     setSelectedImage(null);
     setIsLoading(true);
+    setLoadingStage(0);
     setError(null);
 
     // Add an empty assistant message that will be streamed into
@@ -131,23 +154,42 @@ export default function AiWidget() {
     ]);
 
     try {
-      const apiMessages = messages
-        .concat(userMessage)
-        .slice(-30)
-        .map((m) => ({
-          role: m.role,
-          ...(m.image
-            ? {
+      // Build history two ways depending on whether THIS turn has an image.
+      // The text endpoint (/api/ai) is text-only and chokes on image_url, so
+      // when we route there we must send text-only history. We keep the
+      // image's *context* (the user's caption + the vision model's prior text
+      // answer) so the text model still knows what was discussed — just not
+      // the image bytes. The vision endpoint (/api/ai/vision) keeps the image.
+      const buildHistory = (forVision: boolean) =>
+        messages
+          .concat(userMessage)
+          .slice(-30)
+          .map((m) => {
+            if (m.image && forVision) {
+              return {
+                role: m.role,
                 content: [
                   { type: "text", text: m.content || "この画像について教えてください" },
                   { type: "image_url", image_url: { url: m.image } },
                 ],
-              }
-            : { content: m.content }),
-        }));
+              };
+            }
+            if (m.image && !forVision) {
+              // Image user-msg with no caption → tell the text model an image
+              // was discussed; assistant image turns keep their text answer.
+              return {
+                role: m.role,
+                content:
+                  m.content ||
+                  (m.role === "user" ? "（画像をアップロードしました）" : ""),
+              };
+            }
+            return { role: m.role, content: m.content };
+          });
 
       // Route to the vision endpoint when an image is present, else the text model
       const endpoint = hasImage ? "/api/ai/vision" : "/api/ai";
+      const apiMessages = buildHistory(hasImage);
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -441,7 +483,7 @@ export default function AiWidget() {
     <>
       {/* Wrapper with hover/click detection for reveal */}
       <div
-        className="fixed bottom-20 right-0 z-50"
+        className="fixed bottom-20 right-0 z-50 overflow-hidden"
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
@@ -596,10 +638,15 @@ export default function AiWidget() {
             {isLoading && (
               <div className="flex justify-start">
                 <div className="bg-white rounded-2xl rounded-bl-md px-4 py-3 shadow-sm border border-gray-100">
-                  <div className="flex gap-1.5">
-                    <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" />
-                    <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce [animation-delay:0.1s]" />
-                    <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce [animation-delay:0.2s]" />
+                  <div className="flex items-center gap-2">
+                    <div className="relative w-5 h-5">
+                      {/* Spinning spark / "contemplating" indicator */}
+                      <div className="absolute inset-0 rounded-full border-2 border-blue-200" />
+                      <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-blue-500 animate-spin" />
+                    </div>
+                    <span className="text-sm text-gray-600 animate-pulse">
+                      {LOADING_MESSAGES[loadingStage]}
+                    </span>
                   </div>
                 </div>
               </div>

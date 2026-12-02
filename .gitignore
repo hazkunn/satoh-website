@@ -56,3 +56,6 @@ next-env.d.ts
 /tsc.txt
 /scripts/sample-compressed.webp
 /scripts/sample-original.jpg
+
+# local redesign backups
+/_backup/

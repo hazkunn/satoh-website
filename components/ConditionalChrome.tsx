@@ -14,7 +14,7 @@ export default function ConditionalChrome({
   const pathname = usePathname();
 
   // Hide all chrome on stock-app routes
-  if (pathname.startsWith("/stock-app")) {
+  if (pathname.startsWith("/stock-app") || pathname.startsWith("/portal")) {
     return <>{children}</>;
   }
 

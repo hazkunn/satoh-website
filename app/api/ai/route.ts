@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { SearchResult } from "./search/route";
+import { renderForText } from "@/lib/productKnowledge";
 
 const AI_API_URL = process.env.AI_API_URL || "";
 const AI_API_KEY = process.env.AI_API_KEY || "";
-const AI_MODEL = process.env.AI_MODEL || "deepseek/deepseek-v4-pro-cheaper:thinking";
+const AI_MODEL = process.env.AI_MODEL || "deepseek-flash";
+// Fallback model used when the primary model fails (network error, non-2xx,
+// etc.). Tried automatically before giving up on the request.
+const AI_FALLBACK_MODEL =
+  process.env.AI_FALLBACK_MODEL || "deepseek-v4-pro";
 
 // All pages on the website for the AI to suggest links
 const WEBSITE_PAGES = [
@@ -161,6 +166,67 @@ function buildInquiryUrl(data: InquiryData, messages: FlatMessage[]): string {
   return `/inquiry?${parts.join("&")}`;
 }
 
+// ── Customer-facing content sanitizer ───────────────────────────
+// Some thinking models (e.g. glm-5.2:thinking) take "search_inventory()" in
+// the system prompt literally and emit real tool-call markup
+// (<function_calls><invoke name="search_inventory">…</function_calls>),
+// "> Thought: …" reasoning, or "-search_inventory(…)" pseudo-calls into the
+// `content` field. The server-side inventory search already ran BEFORE the
+// model was called and results are injected as a [SEARCH RESULTS] block, so
+// any tool-call syntax in `content` is pure leakage and must never reach the
+// customer. This strips it — plus anything after a <msg_end> marker — while
+// leaving normal prose and the INQUIRY_FILL:/REDIRECT_TO: protocols intact.
+function sanitizeContent(text: string): string {
+  if (!text) return "";
+  let out = text;
+  // Drop everything from a <msg_end> marker onward (explicit end-of-message).
+  const msgEnd = out.indexOf("<msg_end>");
+  if (msgEnd >= 0) out = out.slice(0, msgEnd);
+  // Remove <function_calls>…</function_calls> blocks (incl. unclosed tail).
+  out = out.replace(/<function_calls>[\s\S]*?(?:<\/function_calls>|$)/g, "");
+  // Remove standalone tool-call tags the model sometimes emits without the
+  // wrapping <function_calls> block.
+  out = out.replace(/<\/?(?:function_calls|invoke|parameter|parameter_list|execute)[^>]*>/g, "");
+  // Remove lines that look like tool invocations or model "Thought" traces.
+  out = out
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return true; // keep blank lines for paragraph spacing
+      if (/^-search_inventory\b/i.test(trimmed)) return false;
+      if (/^>\s*Thought\s*:/i.test(trimmed)) return false;
+      if (/^\s*search_inventory\s*\(/i.test(trimmed)) return false;
+      if (/^<invoke\b/i.test(trimmed)) return false;
+      return true;
+    })
+    .join("\n");
+  return out.trim();
+}
+
+// Call the upstream chat-completions API with a specific model.
+// Returns the parsed JSON body. Throws on network error or non-2xx so the
+// caller can fall back to another model.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function fetchChatCompletion(
+  model: string,
+  apiMessages: { role: string; content: unknown }[]
+): Promise<any> {
+  const apiResponse = await fetch(AI_API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(AI_API_KEY ? { Authorization: `Bearer ${AI_API_KEY}` } : {}),
+    },
+    body: JSON.stringify({ model, messages: apiMessages }),
+  });
+
+  if (!apiResponse.ok) {
+    throw new Error(`API responded with status: ${apiResponse.status}`);
+  }
+
+  return await apiResponse.json();
+}
+
 export async function POST(request: NextRequest) {
   const body = await request.json();
   const { messages } = body;
@@ -242,11 +308,9 @@ ${WEBSITE_PAGES.map((p) => `- ${p.title}: ${p.path}`).join("\n")}
 - 【最重要】絶対に外部メーカー・他社への問い合わせを促さないでください。「メーカーに直接お問い合わせください」「メーカーにお尋ねください」などの表現は一切禁止です。当社が窓口です。当社に在庫がない場合も「担当者に確認します」としてお客様から連絡先を聞いてください。
 
 【お客様の呼び方と登録名の違い（製品特定の注意点）】
-お客様は製品を、在庫に登録されている正式名称とは異なる呼び方で表現することがよくあります。お客様の呼び方・画像・説明から、実際の在庫製品を特定してください。
-- 例：在庫に「グリスニップル」（grease nipple）があるが、お客様は「steel の何とか」「鉄の注油口」「油差し口」「グリスガンの部品」などと曖昧に呼ぶことがある → それらはすべて grease nipple / グリスニップル のことと判断
-- 例：「転がり軸受」「ボールベアリング」「軸受け」「あんが」→ ベアリング のこと
-- 例：「Vベルト」「ファンベルト」「伝動ベルト」「三角ベルト」→ Vベルト のこと
-- 例：「スチールパイプ」「鉄管」「金属管」「鋼管」→ 鋼管継手関連の可能性
+お客様は製品を、在庫に登録されている正式名称とは異なる呼び方で表現することがよくあります。お客様の呼び方・説明から、以下の在庫品マッピングを参考に実際の在庫製品を特定し、search_inventory() で検索してください。
+${renderForText()}
+※上記の呼び方は例示です。お客様が違う言葉や曖昧な表現（「グリスガンの部品」「鉄の注油口」「some kind of fitting」「steel thing」など）を使っても、文脈・材質・形状・用途が一致すれば該当品目として search_inventory() で検索してください。言葉が違うだけで在庫なしとしないでください。
 - 例：「型番」「品番」「コード」「ナンバー」「番号」→ すべて製品コード・品番のこと
 - 例：「メーカー」「ブランド」「会社名」→ メーカー名のこと
 - 英語の曖昧な表現（例: "steel blabla", "some kind of fitting"）や「何とか」「みたいな」等のぼんやりした表現に出会った場合も、文脈・材質・形状・用途から最も近い在庫製品を推測してください。わからない場合は、型番やサイズ、用途、メーカーなどをお客様に尋ねて絞り込み、search_inventory() を実行してください。`;
@@ -328,24 +392,26 @@ ${WEBSITE_PAGES.map((p) => `- ${p.title}: ${p.path}`).join("\n")}
       });
     }
 
-    // Call the custom API
-    const apiResponse = await fetch(AI_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(AI_API_KEY ? { Authorization: `Bearer ${AI_API_KEY}` } : {}),
-      },
-      body: JSON.stringify({
-        model: AI_MODEL,
-        messages: apiMessages,
-      }),
-    });
-
-    if (!apiResponse.ok) {
-      throw new Error(`API responded with status: ${apiResponse.status}`);
+    // Call the custom API, falling back to AI_FALLBACK_MODEL if the primary
+    // model fails (network error, non-2xx, etc.).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let data: any = null;
+    let lastError: unknown = null;
+    for (const model of [AI_MODEL, AI_FALLBACK_MODEL]) {
+      try {
+        data = await fetchChatCompletion(model, apiMessages);
+        break;
+      } catch (err) {
+        lastError = err;
+        console.error(
+          `AI model "${model}" failed, trying fallback...`,
+          err
+        );
+      }
     }
-
-    const data = await apiResponse.json();
+    if (!data) {
+      throw lastError ?? new Error("All AI models failed");
+    }
 
     // Some models (e.g. reasoning/thinking models) put their answer in
     // `reasoning_content` and leave `content` empty. Fall back to it.
@@ -400,6 +466,16 @@ ${WEBSITE_PAGES.map((p) => `- ${p.title}: ${p.path}`).join("\n")}
     // form-filling work even when the model ignores the protocol.
     if (!redirectUrl && inquiryUrl) {
       redirectUrl = inquiryUrl;
+    }
+
+    // ── Sanitize the customer-facing content last.
+    // Runs AFTER the INQUIRY_FILL/REDIRECT_TO extraction above (which already
+    // mutated data.choices[0].message.content), so those protocols are
+    // consumed first and any remaining tool-call leakage is stripped.
+    if (data?.choices?.[0]?.message) {
+      data.choices[0].message.content = sanitizeContent(
+        String(data.choices[0].message.content ?? "")
+      );
     }
 
     return NextResponse.json({
