@@ -231,6 +231,7 @@ export default function AiWidget() {
 
       const assistantContent =
         data.choices?.[0]?.message?.content ||
+        (res.status === 429 && data.error) ||
         "申し訳ございません。応答の生成中にエラーが発生しました。";
 
       setMessages((prev) =>

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { cleanMessages, rateLimit } from "@/lib/aiGuard";
 import { renderForVision } from "@/lib/productKnowledge";
 
 // ── Configuration ──────────────────────────────────────────────
@@ -78,11 +79,18 @@ function encodeSSE(data: string, event?: string): string {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { messages } = body;
+    const wait = rateLimit(request, "vision");
+    if (wait) {
+      return new Response(encodeSSE(JSON.stringify({ error: `リクエストが多すぎます。${wait}秒後にもう一度お試しください。` })), {
+        status: 429,
+        headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Retry-After": String(wait) },
+      });
+    }
+    const body = await request.json().catch(() => null);
+    const messages = cleanMessages(body?.messages);
 
-    if (!messages || !Array.isArray(messages)) {
-      return new Response(encodeSSE(JSON.stringify({ error: "messages array is required" })), {
+    if (typeof messages === "string") {
+      return new Response(encodeSSE(JSON.stringify({ error: messages })), {
         status: 400,
         headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" },
       });

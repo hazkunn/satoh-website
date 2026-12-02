@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cleanMessages, rateLimit } from "@/lib/aiGuard";
 import type { SearchResult } from "./search/route";
 import { renderForText } from "@/lib/productKnowledge";
 
@@ -206,10 +207,10 @@ function sanitizeContent(text: string): string {
 // Call the upstream chat-completions API with a specific model.
 // Returns the parsed JSON body. Throws on network error or non-2xx so the
 // caller can fall back to another model.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function fetchChatCompletion(
   model: string,
   apiMessages: { role: string; content: unknown }[]
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<any> {
   const apiResponse = await fetch(AI_API_URL, {
     method: "POST",
@@ -228,15 +229,23 @@ async function fetchChatCompletion(
 }
 
 export async function POST(request: NextRequest) {
-  const body = await request.json();
-  const { messages } = body;
-
-  if (!messages || !Array.isArray(messages)) {
+  const wait = rateLimit(request, "ai");
+  if (wait) {
     return NextResponse.json(
-      { error: "messages array is required" },
-      { status: 400 }
+      { error: `リクエストが多すぎます。${wait}秒後にもう一度お試しください。` },
+      { status: 429, headers: { "Retry-After": String(wait) } }
     );
   }
+  const body = await request.json().catch(() => null);
+  const cleaned = cleanMessages(body?.messages);
+  if (typeof cleaned === "string") {
+    return NextResponse.json({ error: cleaned }, { status: 400 });
+  }
+  // text-only model: flatten any parts to plain text
+  const messages = cleaned.map((m) => ({
+    role: m.role,
+    content: typeof m.content === "string" ? m.content : m.content.map((p) => p.text || "").join(" "),
+  }));
 
   const lastMessage = messages[messages.length - 1]?.content || "";
 
