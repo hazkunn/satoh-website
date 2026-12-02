@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   }
   try {
     const record = await receiveShiire(body, op);
-    revalidateTag("inventory", "max");
+    revalidateTag("inventory", { expire: 0 }); // expire now, so the refresh right after shows the new stock
     return NextResponse.json({ record });
   } catch (e) {
     if (e instanceof ShiireError) return NextResponse.json({ error: e.message }, { status: 400 });

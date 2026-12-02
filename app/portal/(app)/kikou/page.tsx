@@ -64,10 +64,14 @@ function Kikou() {
           <p className="text-xs font-bold tracking-[0.2em] text-muted">機工マスター</p>
           <h1 className="text-2xl font-black">商品・仕入・販売</h1>
         </div>
-        <div className="flex gap-2">
-          <a href="#shiire" className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-sm font-bold hover:border-ai">仕入履歴</a>
-          <Link href="/inventory?shiire=1" className="inline-flex items-center gap-2 rounded-full bg-kohaku px-5 py-2.5 text-sm font-bold text-white hover:bg-kohaku-dark">
-            <Icon name="cart" className="h-4 w-4" />新規仕入（ホームページで入庫）
+        <div className="flex flex-wrap gap-2">
+          <a href="#shiire" className="inline-flex items-center rounded-full border border-line bg-white px-4 py-2.5 text-sm font-bold hover:border-ai">仕入履歴</a>
+          <a href="#hanbai" className="inline-flex items-center rounded-full border border-line bg-white px-4 py-2.5 text-sm font-bold hover:border-ai">販売履歴</a>
+          <Link href="/inventory?shiire=1" className="inline-flex items-center gap-2 rounded-full bg-ai px-5 py-2.5 text-sm font-bold text-white hover:bg-ai-deep">
+            <Icon name="plus" className="h-4 w-4" />新規仕入（入庫）
+          </Link>
+          <Link href="/inventory?hanbai=1" className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">
+            <Icon name="plus" className="h-4 w-4" />新規販売（出荷）
           </Link>
         </div>
       </div>
@@ -140,7 +144,8 @@ function Kikou() {
         </table>
       </div>
 
-      <ShiireHistory id="shiire" />
+      <ShiireHistory id="hanbai" kind="hanbai" />
+      <ShiireHistory id="shiire" kind="shiire" />
 
       {selected && <Drawer p={selected} onClose={() => open(null)} />}
     </div>

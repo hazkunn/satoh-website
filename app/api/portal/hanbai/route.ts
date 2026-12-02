@@ -1,0 +1,42 @@
+import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { getSession } from "@/lib/portal/session";
+import { memberById } from "@/lib/portal/data";
+import { HanbaiError, listHanbai, shipHanbai } from "@/lib/shiire/hanbai";
+import type { HanbaiRequest } from "@/lib/shiire/types";
+
+async function operator() {
+  const s = await getSession();
+  const m = s ? memberById(s.memberId) : undefined;
+  return m ? { id: m.id, name: m.name } : null;
+}
+
+export async function GET() {
+  if (!(await operator())) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
+  try {
+    return NextResponse.json({ records: await listHanbai() }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    console.error("[api/portal/hanbai] read failed:", e);
+    return NextResponse.json({ error: "販売履歴の読み込みに失敗しました" }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const op = await operator();
+  if (!op) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
+  let body: HanbaiRequest;
+  try {
+    body = (await request.json()) as HanbaiRequest;
+  } catch {
+    return NextResponse.json({ error: "リクエストが不正です" }, { status: 400 });
+  }
+  try {
+    const record = await shipHanbai(body, op);
+    revalidateTag("inventory", { expire: 0 }); // expire now, so the refresh right after shows the new stock
+    return NextResponse.json({ record });
+  } catch (e) {
+    if (e instanceof HanbaiError) return NextResponse.json({ error: e.message }, { status: 400 });
+    console.error("[api/portal/hanbai] write failed:", e);
+    return NextResponse.json({ error: "出荷処理に失敗しました（在庫データに接続できません）" }, { status: 500 });
+  }
+}

@@ -1,53 +1,91 @@
 "use client";
 
-// 社員モード for the public inventory pages: when an employee is signed in to
-// the portal, a 仕入カート appears at the screen edge. Items are added from the
-// product pages, then received (入庫) in one go, which raises the homepage
-// stock in R2 and logs the purchase for 機工マスター.
+// 社員モード for the public inventory pages. When an employee is signed in to
+// the portal, a bar appears at the bottom of the screen with two modes:
+//   仕入 (stock IN)  — goods received from a supplier; raises the stock.
+//   販売 (stock OUT) — an order shipped to a customer; lowers the stock.
+// Each mode has its own cart. Items are added from the product pages, then
+// confirmed in one go, which updates the homepage stock in R2 and logs the
+// slip for 機工マスター.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/portal/ui";
-import { SUPPLIERS, lineKey, yen, type ShiireLine, type ShiireRecord } from "@/lib/shiire/types";
+import { CUSTOMERS, SUPPLIERS, lineKey, yen, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
 
+export type Mode = "shiire" | "hanbai";
 type Me = { id: string; name: string; dept: string };
-type CartLine = ShiireLine & { stock?: number };
-type Draft = { supplier: string; deliveredOn: string; slipNo: string; note: string };
 type AddInput = { slug: string; model: string; name: string; maker: string; stock?: number };
+type CartLine = AddInput & { qty: number; price: number };
+type Draft = { party: string; date: string; ref: string; note: string };
+type Cart = { lines: CartLine[]; draft: Draft };
+type Slip = { id: string; party: string; date: string; total: number; lines: { slug: string; model: string; name: string; price: number; qty: number; before: number; after: number }[] };
+
+const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // JST
+const emptyDraft = (): Draft => ({ party: "", date: today(), ref: "", note: "" });
+const emptyCart = (): Cart => ({ lines: [], draft: emptyDraft() });
+
+/** Everything that differs between the two modes. */
+const MODE = {
+  shiire: {
+    label: "仕入", title: "仕入入庫", sub: "仕入先から入荷した商品を在庫に加えます",
+    api: "/api/portal/shiire", history: "/portal/kikou#shiire",
+    head: "bg-ai-deep", step: "text-ai-deep", btn: "bg-ai-deep hover:bg-ai", accent: "text-emerald-700",
+    party: "仕入先", date: "納品日", ref: "納品書番号", price: "仕入単価（税抜）", total: "仕入金額（税抜）",
+    after: "入庫後", sign: 1, confirm: "入庫を確定する（在庫に反映）", doneTitle: "入庫が完了しました",
+    empty: "「仕入」を押して入荷した商品を追加してください。", addLg: "仕入カートに追加",
+  },
+  hanbai: {
+    label: "販売", title: "販売出荷（受注）", sub: "得意先への注文を登録し、在庫から引き当てます",
+    api: "/api/portal/hanbai", history: "/portal/kikou#hanbai",
+    head: "bg-emerald-800", step: "text-emerald-800", btn: "bg-emerald-700 hover:bg-emerald-800", accent: "text-amber-700",
+    party: "得意先", date: "出荷日", ref: "注文番号", price: "販売単価（税抜）", total: "販売金額（税抜）",
+    after: "出荷後", sign: -1, confirm: "出荷を確定する（在庫から引当）", doneTitle: "出荷登録が完了しました",
+    empty: "「販売」を押して注文の商品を追加してください。", addLg: "販売カートに追加",
+  },
+} as const;
 
 type Ctx = {
   me: Me | null;
-  lines: CartLine[];
-  received: Record<string, number>; // stock after the last 入庫 in this tab
-  add: (item: AddInput) => void;
+  mode: Mode;
   qtyOf: (slug: string, model: string) => number;
-  open: () => void;
+  stockOf: (slug: string, model: string, fallback?: number) => number | undefined;
+  add: (item: AddInput) => void;
 };
 
-const ShiireCtx = createContext<Ctx>({ me: null, lines: [], received: {}, add: () => {}, qtyOf: () => 0, open: () => {} });
-export const useShiire = () => useContext(ShiireCtx);
+const TradeCtx = createContext<Ctx>({ me: null, mode: "shiire", qtyOf: () => 0, stockOf: (_s, _m, f) => f, add: () => {} });
+export const useTrade = () => useContext(TradeCtx);
 
-const STORE = "satoh_shiire_cart_v1";
-const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // JST
-const emptyDraft = (): Draft => ({ supplier: "", deliveredOn: today(), slipNo: "", note: "" });
+const STORE = "satoh_trade_cart_v2";
+
+function toSlip(mode: Mode, r: ShiireRecord | HanbaiRecord): Slip {
+  if (mode === "shiire") {
+    const s = r as ShiireRecord;
+    return { id: s.id, party: s.supplier, date: s.deliveredOn, total: s.total, lines: s.lines.map((l) => ({ ...l, price: l.unitCost })) };
+  }
+  const h = r as HanbaiRecord;
+  return { id: h.id, party: h.customer, date: h.shipDate, total: h.total, lines: h.lines.map((l) => ({ ...l, price: l.unitPrice })) };
+}
 
 export default function ShiireMode({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
-  const [lines, setLines] = useState<CartLine[]>([]);
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [mode, setMode] = useState<Mode>("shiire");
+  const [carts, setCarts] = useState<Record<Mode, Cart>>({ shiire: emptyCart(), hanbai: emptyCart() });
   const [isOpen, setOpen] = useState(false);
   const [step, setStep] = useState<"edit" | "confirm" | "done">("edit");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<ShiireRecord | null>(null);
-  const [history, setHistory] = useState<ShiireRecord[]>([]);
-  const [received, setReceived] = useState<Record<string, number>>({});
+  const [done, setDone] = useState<Slip | null>(null);
+  const [history, setHistory] = useState<Record<Mode, Slip[]>>({ shiire: [], hanbai: [] });
+  const [live, setLive] = useState<Record<string, number>>({}); // stock after the last slip in this tab
   const [toast, setToast] = useState("");
   const [loaded, setLoaded] = useState(false);
 
-  // Who is signed in + restore the cart + last costs from 仕入履歴.
+  const cfg = MODE[mode];
+  const { lines, draft } = carts[mode];
+
   useEffect(() => {
     let alive = true;
     fetch("/api/portal/me", { cache: "no-store" })
@@ -58,113 +96,133 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
         try {
           const saved = JSON.parse(localStorage.getItem(STORE) || "null");
           if (saved?.owner === me.id) {
-            setLines(saved.lines || []);
-            setDraft({ ...emptyDraft(), ...saved.draft });
+            setCarts({
+              shiire: { lines: saved.carts?.shiire?.lines || [], draft: { ...emptyDraft(), ...saved.carts?.shiire?.draft } },
+              hanbai: { lines: saved.carts?.hanbai?.lines || [], draft: { ...emptyDraft(), ...saved.carts?.hanbai?.draft } },
+            });
+            if (saved.mode === "hanbai") setMode("hanbai");
           }
         } catch {}
+        const q = new URLSearchParams(location.search);
+        if (q.get("hanbai") === "1") { setMode("hanbai"); setOpen(true); }
+        else if (q.get("shiire") === "1") { setMode("shiire"); setOpen(true); }
         setLoaded(true);
-        if (new URLSearchParams(location.search).get("shiire") === "1") setOpen(true);
-        const h = await fetch("/api/portal/shiire", { cache: "no-store" }).then((r) => (r.ok ? r.json() : { records: [] }));
-        if (alive) setHistory(h.records || []);
+        const get = (m: Mode) => fetch(MODE[m].api, { cache: "no-store" }).then((r) => (r.ok ? r.json() : { records: [] }));
+        const [s, h] = await Promise.all([get("shiire"), get("hanbai")]);
+        if (alive) setHistory({
+          shiire: (s.records || []).map((r: ShiireRecord) => toSlip("shiire", r)),
+          hanbai: (h.records || []).map((r: HanbaiRecord) => toSlip("hanbai", r)),
+        });
       })
       .catch(() => {});
     return () => { alive = false; };
   }, []);
 
   useEffect(() => {
-    if (me && loaded) localStorage.setItem(STORE, JSON.stringify({ owner: me.id, lines, draft }));
-  }, [me, loaded, lines, draft]);
+    if (me && loaded) localStorage.setItem(STORE, JSON.stringify({ owner: me.id, mode, carts }));
+  }, [me, loaded, mode, carts]);
 
-  // Most recent unit cost / supplier per item, to prefill and to compare.
+  // Most recent unit price per item in this mode, to prefill and to compare.
   const last = useMemo(() => {
-    const m: Record<string, { cost: number; supplier: string; date: string }> = {};
-    for (const r of history) for (const l of r.lines) {
+    const m: Record<string, { price: number; party: string; date: string }> = {};
+    for (const r of history[mode]) for (const l of r.lines) {
       const k = lineKey(l.slug, l.model);
-      if (!m[k]) m[k] = { cost: l.unitCost, supplier: r.supplier, date: r.deliveredOn };
+      if (!m[k]) m[k] = { price: l.price, party: r.party, date: r.date };
     }
     return m;
-  }, [history]);
+  }, [history, mode]);
+
+  const updateCart = useCallback((m: Mode, fn: (c: Cart) => Cart) => setCarts((cs) => ({ ...cs, [m]: fn(cs[m]) })), []);
 
   const add = useCallback((item: AddInput) => {
-    setLines((ls) => {
-      const i = ls.findIndex((l) => l.slug === item.slug && l.model === item.model);
-      if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l));
-      return [...ls, { ...item, qty: 1, unitCost: last[lineKey(item.slug, item.model)]?.cost ?? 0 }];
+    updateCart(mode, (c) => {
+      const i = c.lines.findIndex((l) => l.slug === item.slug && l.model === item.model);
+      const ls = i >= 0
+        ? c.lines.map((l, j) => (j === i ? { ...l, qty: l.qty + 1, stock: item.stock } : l))
+        : [...c.lines, { ...item, qty: 1, price: last[lineKey(item.slug, item.model)]?.price ?? 0 }];
+      return { ...c, lines: ls };
     });
     setStep("edit");
-    setToast(`${item.model || item.name} をカートに追加しました`);
+    setToast(`${item.model || item.name} を${MODE[mode].label}カートに追加しました`);
     window.setTimeout(() => setToast(""), 1800);
-  }, [last]);
+  }, [mode, last, updateCart]);
 
   const qtyOf = useCallback(
     (slug: string, model: string) => lines.find((l) => l.slug === slug && l.model === model)?.qty ?? 0,
     [lines],
   );
+  const stockOf = useCallback((slug: string, model: string, fallback?: number) => live[lineKey(slug, model)] ?? fallback, [live]);
 
-  const setLine = (i: number, patch: Partial<CartLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const removeLine = (i: number) => setLines((ls) => ls.filter((_, j) => j !== i));
+  const setLine = (i: number, patch: Partial<CartLine>) => updateCart(mode, (c) => ({ ...c, lines: c.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
+  const removeLine = (i: number) => updateCart(mode, (c) => ({ ...c, lines: c.lines.filter((_, j) => j !== i) }));
+  const setDraft = (d: Draft) => updateCart(mode, (c) => ({ ...c, draft: d }));
+
+  const switchMode = (m: Mode) => { setMode(m); setStep("edit"); setError(""); setDone(null); };
 
   const count = lines.reduce((s, l) => s + l.qty, 0);
-  const total = lines.reduce((s, l) => s + l.qty * (l.unitCost || 0), 0);
-  const missingCost = lines.some((l) => !l.unitCost);
-  const canConfirm = lines.length > 0 && draft.supplier.trim() && draft.deliveredOn && lines.every((l) => l.qty > 0);
-  const suppliers = Array.from(new Set([...SUPPLIERS, ...history.map((r) => r.supplier)]));
+  const total = lines.reduce((s, l) => s + l.qty * (l.price || 0), 0);
+  const missingPrice = lines.some((l) => !l.price);
+  const nowOf = (l: CartLine) => live[lineKey(l.slug, l.model)] ?? l.stock;
+  const shortLines = mode === "hanbai" ? lines.filter((l) => l.qty > (nowOf(l) ?? 0)) : [];
+  const canConfirm = lines.length > 0 && draft.party.trim() && draft.date && lines.every((l) => l.qty > 0) && shortLines.length === 0;
+  const parties = Array.from(new Set([...(mode === "shiire" ? SUPPLIERS : CUSTOMERS), ...history[mode].map((r) => r.party)]));
+  const otherCount = carts[mode === "shiire" ? "hanbai" : "shiire"].lines.reduce((s, l) => s + l.qty, 0);
 
   async function submit() {
     setBusy(true);
     setError("");
+    const base = lines.map(({ slug, model, name, maker, qty, price }) => ({ slug, model, name, maker, qty, p: price || 0 }));
+    const body = mode === "shiire"
+      ? { supplier: draft.party, deliveredOn: draft.date, slipNo: draft.ref, note: draft.note, lines: base.map(({ p, ...l }) => ({ ...l, unitCost: p })) }
+      : { customer: draft.party, shipDate: draft.date, orderNo: draft.ref, note: draft.note, lines: base.map(({ p, ...l }) => ({ ...l, unitPrice: p })) };
     try {
-      const res = await fetch("/api/portal/shiire", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, lines: lines.map(({ slug, model, name, maker, qty, unitCost }) => ({ slug, model, name, maker, qty, unitCost: unitCost || 0 })) }),
-      });
+      const res = await fetch(cfg.api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "入庫処理に失敗しました");
-      const rec = data.record as ShiireRecord;
-      setDone(rec);
-      setHistory((h) => [rec, ...h]);
-      setReceived((r) => ({ ...r, ...Object.fromEntries(rec.lines.map((l) => [lineKey(l.slug, l.model), l.after])) }));
-      setLines([]);
-      setDraft(emptyDraft());
+      if (!res.ok) throw new Error(data.error || "処理に失敗しました");
+      const slip = toSlip(mode, data.record);
+      setDone(slip);
+      setHistory((h) => ({ ...h, [mode]: [slip, ...h[mode]] }));
+      setLive((r) => ({ ...r, ...Object.fromEntries(slip.lines.map((l) => [lineKey(l.slug, l.model), l.after])) }));
+      updateCart(mode, () => emptyCart());
       setStep("done");
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "入庫処理に失敗しました");
+      setError(e instanceof Error ? e.message : "処理に失敗しました");
     } finally {
       setBusy(false);
     }
   }
 
-  const ctx = useMemo<Ctx>(() => ({ me, lines, received, add, qtyOf, open: () => setOpen(true) }), [me, lines, received, add, qtyOf]);
+  const ctx = useMemo<Ctx>(() => ({ me, mode, qtyOf, stockOf, add }), [me, mode, qtyOf, stockOf, add]);
 
   return (
-    <ShiireCtx.Provider value={ctx}>
+    <TradeCtx.Provider value={ctx}>
       {children}
       {me && (
         <>
-          {/* Edge tab */}
-          {!isOpen && (
-            <button
-              onClick={() => setOpen(true)}
-              className="fixed right-0 top-1/2 z-[55] flex -translate-y-1/2 flex-col items-center gap-2 rounded-l-2xl bg-ai-deep px-3 py-4 text-white shadow-2xl hover:bg-ai"
-              aria-label="仕入カートを開く"
-            >
-              <Icon name="cart" className="h-5 w-5" />
-              <span className="text-xs font-bold [writing-mode:vertical-rl]">仕入カート</span>
-              <span className={`grid h-6 min-w-6 place-items-center rounded-full px-1 font-num text-xs font-bold ${count ? "bg-kohaku" : "bg-white/20"}`}>{count}</span>
-            </button>
-          )}
+          {/* keeps the bottom bar from covering the page footer */}
+          <div className="h-20" aria-hidden />
 
-          {/* Employee-mode pill */}
-          <div className="fixed bottom-4 left-1/2 z-[55] flex -translate-x-1/2 items-center gap-3 rounded-full bg-ink/90 py-1.5 pl-4 pr-1.5 text-xs text-white shadow-xl backdrop-blur">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span>社員モード：<b>{me.name}</b>（仕入入力）</span>
-            <Link href="/portal/kikou?tab=shiire" className="rounded-full bg-white/15 px-3 py-1 font-bold hover:bg-white/25">ポータルへ戻る</Link>
+          {/* Employee bar: mode switch + cart */}
+          <div className="fixed bottom-4 left-1/2 z-[55] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/95 p-1.5 pl-4 text-xs text-white shadow-2xl backdrop-blur">
+            <span className="hidden items-center gap-2 sm:flex"><span className="h-2 w-2 rounded-full bg-emerald-400" />社員モード：<b>{me.name}</b></span>
+            <div className="flex rounded-full bg-white/10 p-0.5" role="tablist" aria-label="入力モード">
+              {(["shiire", "hanbai"] as const).map((m) => (
+                <button key={m} role="tab" aria-selected={mode === m} onClick={() => switchMode(m)}
+                  className={`rounded-full px-3 py-1.5 font-bold transition ${mode === m ? (m === "shiire" ? "bg-ai text-white" : "bg-emerald-600 text-white") : "text-white/70 hover:text-white"}`}>
+                  {m === "shiire" ? "仕入（入庫）" : "販売（出荷）"}
+                </button>
+              ))}
+            </div>
+            <button onClick={() => setOpen(true)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 font-bold ${cfg.btn}`}>
+              <Icon name="cart" className="h-4 w-4" />{cfg.label}カート
+              <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1 font-num ${count ? "bg-kohaku" : "bg-white/20"}`}>{count}</span>
+            </button>
+            <Link href={cfg.history} className="rounded-full bg-white/15 px-3 py-1.5 font-bold hover:bg-white/25">ポータル</Link>
           </div>
 
           {toast && (
-            <div className="fixed bottom-16 left-1/2 z-[56] -translate-x-1/2 rounded-full bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-xl">
+            <div className="fixed bottom-20 left-1/2 z-[56] -translate-x-1/2 rounded-full bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-xl">
               <Icon name="check" className="mr-1 inline h-4 w-4" />{toast}
             </div>
           )}
@@ -175,17 +233,27 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
             className={`fixed right-0 top-0 z-[59] flex h-full w-full max-w-[440px] flex-col bg-white shadow-2xl transition-transform duration-300 ${isOpen ? "translate-x-0" : "translate-x-full"}`}
             aria-hidden={!isOpen}
           >
-            <header className="bg-ai-deep px-5 py-4 text-white">
+            <header className={`${cfg.head} px-5 py-4 text-white transition-colors`}>
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-[10px] font-bold tracking-[0.2em] text-blue-200">機工マスター連携</p>
-                  <h2 className="text-lg font-black">仕入入庫</h2>
+                  <p className="text-[10px] font-bold tracking-[0.2em] text-white/60">機工マスター連携</p>
+                  <h2 className="text-lg font-black">{cfg.title}</h2>
                 </div>
                 <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="閉じる"><Icon name="x" className="h-5 w-5" /></button>
               </div>
-              <ol className="mt-3 flex gap-1 text-[11px] font-bold">
+              <div className="mt-3 grid grid-cols-2 rounded-full bg-black/20 p-0.5 text-xs font-bold">
+                {(["shiire", "hanbai"] as const).map((m) => (
+                  <button key={m} onClick={() => switchMode(m)} disabled={busy}
+                    className={`rounded-full py-1.5 ${mode === m ? `bg-white ${MODE[m].step}` : "text-white/70 hover:text-white"}`}>
+                    {m === "shiire" ? "仕入（入庫）" : "販売（出荷）"}
+                    {m !== mode && otherCount > 0 && <span className="ml-1 rounded-full bg-kohaku px-1.5 font-num text-white">{otherCount}</span>}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] text-white/70">{cfg.sub}</p>
+              <ol className="mt-2 flex gap-1 text-[11px] font-bold">
                 {(["edit", "confirm", "done"] as const).map((s, i) => (
-                  <li key={s} className={`flex-1 rounded-full px-2 py-1 text-center ${step === s ? "bg-white text-ai-deep" : "bg-white/10 text-blue-200"}`}>
+                  <li key={s} className={`flex-1 rounded-full px-2 py-1 text-center ${step === s ? `bg-white ${cfg.step}` : "bg-white/10 text-white/60"}`}>
                     {i + 1}. {s === "edit" ? "入力" : s === "confirm" ? "確認" : "完了"}
                   </li>
                 ))}
@@ -196,22 +264,22 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
               <div className="flex-1 overflow-y-auto p-5">
                 <div className="rounded-2xl bg-emerald-50 p-5 text-center">
                   <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-600 text-white"><Icon name="check" className="h-6 w-6" /></span>
-                  <p className="mt-3 text-lg font-black">入庫が完了しました</p>
-                  <p className="mt-1 font-num text-sm text-muted">{done.id} ・ {done.supplier}</p>
+                  <p className="mt-3 text-lg font-black">{cfg.doneTitle}</p>
+                  <p className="mt-1 font-num text-sm text-muted">{done.id} ・ {done.party}</p>
                 </div>
                 <ul className="mt-5 divide-y divide-line rounded-xl border border-line">
                   {done.lines.map((l) => (
                     <li key={lineKey(l.slug, l.model)} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                      <div className="min-w-0"><p className="truncate font-num font-bold">{l.model || l.name}</p><p className="truncate text-xs text-muted">{l.name}</p></div>
-                      <p className="shrink-0 font-num text-sm">在庫 {l.before} → <b className="text-emerald-700">{l.after}</b></p>
+                      <div className="min-w-0"><p className="truncate font-num font-bold">{l.model || l.name}</p><p className="truncate text-xs text-muted">{l.name} ・ {l.qty}点</p></div>
+                      <p className="shrink-0 font-num text-sm">在庫 {l.before} → <b className={cfg.accent}>{l.after}</b></p>
                     </li>
                   ))}
                 </ul>
-                <p className="mt-3 text-right text-sm">仕入金額 <b className="font-num text-lg">{yen(done.total)}</b></p>
-                <p className="mt-4 text-xs leading-relaxed text-muted">ホームページの在庫数に反映済みです。仕入履歴は機工マスターの「仕入履歴」で確認できます。</p>
+                <p className="mt-3 text-right text-sm">{cfg.total.replace("（税抜）", "")} <b className="font-num text-lg">{yen(done.total)}</b></p>
+                <p className="mt-4 text-xs leading-relaxed text-muted">ホームページの在庫数に反映済みです。履歴は機工マスターの「{cfg.label}履歴」で確認できます。</p>
                 <div className="mt-5 grid grid-cols-2 gap-2">
                   <button onClick={() => { setStep("edit"); setDone(null); }} className="rounded-full border border-line px-4 py-2.5 text-sm font-bold hover:border-ai">続けて入力</button>
-                  <Link href="/portal/kikou?tab=shiire" className="rounded-full bg-ai px-4 py-2.5 text-center text-sm font-bold text-white hover:bg-ai-deep">仕入履歴を見る</Link>
+                  <Link href={cfg.history} className={`rounded-full px-4 py-2.5 text-center text-sm font-bold text-white ${cfg.btn}`}>{cfg.label}履歴を見る</Link>
                 </div>
               </div>
             ) : (
@@ -220,17 +288,19 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                   {lines.length === 0 ? (
                     <div className="p-8 text-center text-sm text-muted">
                       <Icon name="cart" className="mx-auto h-10 w-10 text-line" />
-                      <p className="mt-3 font-bold text-ink">カートは空です</p>
-                      <p className="mt-1 leading-relaxed">商品ページの型番一覧で<br />「＋仕入」を押して追加してください。</p>
+                      <p className="mt-3 font-bold text-ink">{cfg.label}カートは空です</p>
+                      <p className="mt-1 leading-relaxed">商品ページの型番一覧で<br />{cfg.empty}</p>
                       <Link href="/inventory" onClick={() => setOpen(false)} className="mt-4 inline-block rounded-full border border-line px-4 py-2 font-bold text-ai hover:border-ai">在庫商品一覧へ</Link>
                     </div>
                   ) : (
                     <ul className="divide-y divide-line">
                       {lines.map((l, i) => {
                         const prev = last[lineKey(l.slug, l.model)];
-                        const nowStock = received[lineKey(l.slug, l.model)] ?? l.stock;
+                        const now = nowOf(l);
+                        const after = now === undefined ? undefined : now + cfg.sign * l.qty;
+                        const short = mode === "hanbai" && l.qty > (now ?? 0);
                         return (
-                          <li key={lineKey(l.slug, l.model)} className="px-5 py-4">
+                          <li key={lineKey(l.slug, l.model)} className={`px-5 py-4 ${short ? "bg-rose-50/60" : ""}`}>
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <p className="font-num text-base font-bold">{l.model || "—"}</p>
@@ -256,12 +326,12 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                                   </div>
                                 </div>
                                 <div>
-                                  <p className="mb-1 text-[10px] font-bold text-muted">仕入単価（税抜）</p>
-                                  <div className={`flex items-center rounded-lg border px-2 ${l.unitCost ? "border-line" : "border-amber-400 bg-amber-50/50"}`}>
+                                  <p className="mb-1 text-[10px] font-bold text-muted">{cfg.price}</p>
+                                  <div className={`flex items-center rounded-lg border px-2 ${l.price ? "border-line" : "border-amber-400 bg-amber-50/50"}`}>
                                     <span className="text-sm text-muted">¥</span>
                                     <input
-                                      value={l.unitCost ? l.unitCost.toLocaleString("ja-JP") : ""}
-                                      onChange={(e) => setLine(i, { unitCost: Number(e.target.value.replace(/\D/g, "")) || 0 })}
+                                      value={l.price ? l.price.toLocaleString("ja-JP") : ""}
+                                      onChange={(e) => setLine(i, { price: Number(e.target.value.replace(/\D/g, "")) || 0 })}
                                       inputMode="numeric"
                                       placeholder="0"
                                       className="w-full bg-transparent px-1 py-2 text-right font-num text-sm font-bold outline-none"
@@ -270,15 +340,16 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                                 </div>
                               </div>
                             ) : (
-                              <p className="mt-2 flex justify-between font-num text-sm"><span>{l.qty} × {yen(l.unitCost || 0)}</span><b>{yen(l.qty * (l.unitCost || 0))}</b></p>
+                              <p className="mt-2 flex justify-between font-num text-sm"><span>{l.qty} × {yen(l.price || 0)}</span><b>{yen(l.qty * (l.price || 0))}</b></p>
                             )}
                             <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-[11px] text-muted">
                               <span>
-                                現在庫 <b className="font-num text-ink">{nowStock ?? "—"}</b>
-                                {nowStock !== undefined && <> → 入庫後 <b className="font-num text-emerald-700">{nowStock + l.qty}</b></>}
+                                現在庫 <b className="font-num text-ink">{now ?? "—"}</b>
+                                {after !== undefined && <> → {cfg.after} <b className={`font-num ${after < 0 ? "text-kohaku" : cfg.accent}`}>{after}</b></>}
                               </span>
-                              {prev && <span>前回 {yen(prev.cost)}（{prev.supplier}・{prev.date.slice(5).replace("-", "/")}）</span>}
+                              {prev && <span>前回 {yen(prev.price)}（{prev.party}・{prev.date.slice(5).replace("-", "/")}）</span>}
                             </div>
+                            {short && <p className="mt-1 text-[11px] font-bold text-kohaku">在庫が足りません（在庫 {now ?? 0} 点）</p>}
                           </li>
                         );
                       })}
@@ -291,20 +362,20 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                     {step === "edit" ? (
                       <div className="space-y-2.5 text-sm">
                         <label className="block">
-                          <span className="mb-1 block text-[10px] font-bold text-muted">仕入先 *</span>
-                          <input list="shiire-suppliers" value={draft.supplier} onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} placeholder="選択または入力"
+                          <span className="mb-1 block text-[10px] font-bold text-muted">{cfg.party} *</span>
+                          <input list={`parties-${mode}`} value={draft.party} onChange={(e) => setDraft({ ...draft, party: e.target.value })} placeholder="選択または入力"
                             className="w-full rounded-lg border border-line bg-white px-3 py-2 outline-none focus:border-ai" />
-                          <datalist id="shiire-suppliers">{suppliers.map((s) => <option key={s} value={s} />)}</datalist>
+                          <datalist id={`parties-${mode}`}>{parties.map((s) => <option key={s} value={s} />)}</datalist>
                         </label>
                         <div className="grid grid-cols-2 gap-2">
                           <label className="block">
-                            <span className="mb-1 block text-[10px] font-bold text-muted">納品日 *</span>
-                            <input type="date" value={draft.deliveredOn} onChange={(e) => setDraft({ ...draft, deliveredOn: e.target.value })}
+                            <span className="mb-1 block text-[10px] font-bold text-muted">{cfg.date} *</span>
+                            <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })}
                               className="w-full rounded-lg border border-line bg-white px-2 py-2 font-num outline-none focus:border-ai" />
                           </label>
                           <label className="block">
-                            <span className="mb-1 block text-[10px] font-bold text-muted">納品書番号</span>
-                            <input value={draft.slipNo} onChange={(e) => setDraft({ ...draft, slipNo: e.target.value })} placeholder="任意"
+                            <span className="mb-1 block text-[10px] font-bold text-muted">{cfg.ref}</span>
+                            <input value={draft.ref} onChange={(e) => setDraft({ ...draft, ref: e.target.value })} placeholder="任意"
                               className="w-full rounded-lg border border-line bg-white px-3 py-2 outline-none focus:border-ai" />
                           </label>
                         </div>
@@ -313,9 +384,9 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                       </div>
                     ) : (
                       <dl className="space-y-1 text-sm">
-                        <div className="flex justify-between"><dt className="text-muted">仕入先</dt><dd className="font-bold">{draft.supplier}</dd></div>
-                        <div className="flex justify-between"><dt className="text-muted">納品日</dt><dd className="font-num">{draft.deliveredOn}</dd></div>
-                        {draft.slipNo && <div className="flex justify-between"><dt className="text-muted">納品書番号</dt><dd>{draft.slipNo}</dd></div>}
+                        <div className="flex justify-between"><dt className="text-muted">{cfg.party}</dt><dd className="font-bold">{draft.party}</dd></div>
+                        <div className="flex justify-between"><dt className="text-muted">{cfg.date}</dt><dd className="font-num">{draft.date}</dd></div>
+                        {draft.ref && <div className="flex justify-between"><dt className="text-muted">{cfg.ref}</dt><dd>{draft.ref}</dd></div>}
                         {draft.note && <div className="flex justify-between gap-4"><dt className="text-muted">備考</dt><dd className="truncate">{draft.note}</dd></div>}
                         <div className="flex justify-between"><dt className="text-muted">担当</dt><dd>{me.name}</dd></div>
                       </dl>
@@ -323,21 +394,22 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
 
                     <div className="mt-4 flex items-end justify-between border-t border-line pt-3">
                       <span className="text-xs text-muted">{lines.length}品目 ・ {count}点</span>
-                      <span className="text-right"><span className="block text-[10px] text-muted">仕入金額（税抜）</span><b className="font-num text-xl">{yen(total)}</b></span>
+                      <span className="text-right"><span className="block text-[10px] text-muted">{cfg.total}</span><b className="font-num text-xl">{yen(total)}</b></span>
                     </div>
-                    {step === "edit" && missingCost && <p className="mt-2 text-[11px] text-amber-700">※ 単価が未入力の行があります（¥0で登録されます）</p>}
+                    {step === "edit" && missingPrice && <p className="mt-2 text-[11px] text-amber-700">※ 単価が未入力の行があります（¥0で登録されます）</p>}
+                    {shortLines.length > 0 && <p className="mt-2 text-[11px] font-bold text-kohaku">※ 在庫が足りない行があります。数量を減らすか、先に仕入を登録してください。</p>}
                     {error && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-kohaku">{error}</p>}
 
                     {step === "edit" ? (
                       <button disabled={!canConfirm} onClick={() => setStep("confirm")}
-                        className="mt-3 w-full rounded-full bg-ai py-3 text-sm font-bold text-white hover:bg-ai-deep disabled:cursor-not-allowed disabled:opacity-40">
+                        className={`mt-3 w-full rounded-full py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40 ${cfg.btn}`}>
                         内容を確認する
                       </button>
                     ) : (
                       <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
                         <button onClick={() => setStep("edit")} disabled={busy} className="rounded-full border border-line bg-white px-5 py-3 text-sm font-bold hover:border-ai">戻る</button>
                         <button onClick={submit} disabled={busy} className="rounded-full bg-kohaku py-3 text-sm font-bold text-white hover:bg-kohaku-dark disabled:opacity-60">
-                          {busy ? "処理中…" : "入庫を確定する（在庫に反映）"}
+                          {busy ? "処理中…" : cfg.confirm}
                         </button>
                       </div>
                     )}
@@ -348,31 +420,31 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
           </aside>
         </>
       )}
-    </ShiireCtx.Provider>
+    </TradeCtx.Provider>
   );
 }
 
-/** 「＋仕入」 button next to a model; renders nothing for the public. */
+/** Add-to-cart button next to a model. Follows the current mode; renders nothing for the public. */
 export function AddToShiire({ slug, model, name, maker, stock, size = "sm" }: AddInput & { size?: "sm" | "lg" }) {
-  const { me, add, qtyOf, received } = useShiire();
+  const { me, mode, add, qtyOf, stockOf } = useTrade();
   if (!me) return null;
+  const cfg = MODE[mode];
   const inCart = qtyOf(slug, model);
-  const after = received[lineKey(slug, model)];
-  const current = after ?? stock;
+  const current = stockOf(slug, model, stock);
   const big = size === "lg";
+  const noStock = mode === "hanbai" && !current;
   return (
-    <span className={`inline-flex items-center gap-2 ${big ? "" : "shrink-0 pr-3"}`}>
-      {after !== undefined && !big && <span className="font-num text-[11px] font-bold text-emerald-700">在庫 {after}</span>}
-      <button
-        type="button"
-        onClick={() => add({ slug, model, name, maker, stock: current })}
-        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full font-bold transition ${
-          inCart ? "bg-emerald-600 text-white hover:bg-emerald-700" : big ? "bg-kohaku text-white hover:bg-kohaku-dark" : "bg-ai-deep text-white hover:bg-ai"
-        } ${big ? "h-9 px-4 text-sm" : "px-2.5 py-1 text-[11px]"}`}
-      >
-        <Icon name={inCart ? "check" : "plus"} className={big ? "h-4 w-4" : "h-3 w-3"} />
-        {inCart ? `カート ${inCart}` : big ? "仕入カートに追加" : "仕入"}
-      </button>
-    </span>
+    <button
+      type="button"
+      disabled={noStock}
+      title={noStock ? "在庫がないため販売できません" : `${cfg.label}カートに追加`}
+      onClick={() => add({ slug, model, name, maker, stock: current })}
+      className={`inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap font-bold transition disabled:cursor-not-allowed disabled:bg-steel disabled:text-muted ${
+        inCart ? "bg-kohaku text-white hover:bg-kohaku-dark" : `${cfg.btn} text-white`
+      } ${big ? "h-9 rounded-full px-4 text-sm" : "w-[4.5rem] self-stretch text-xs"}`}
+    >
+      <Icon name={inCart ? "check" : "plus"} className={big ? "h-4 w-4" : "h-3.5 w-3.5"} />
+      {noStock ? "在庫なし" : inCart ? `${big ? "カート " : ""}${inCart}点` : big ? cfg.addLg : cfg.label}
+    </button>
   );
 }
