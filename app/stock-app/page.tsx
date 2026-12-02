@@ -46,13 +46,6 @@ export default function StockAppPage() {
 
   const html5QrCodeRef = useRef<Html5QrcodeInstance | null>(null);
 
-  // ── Auth check on mount ──────────────────────────────────
-  useEffect(() => {
-    if (sessionStorage.getItem("stock-app-auth") !== "ok") {
-      router.push("/stock-app/login");
-    }
-  }, [router]);
-
   // ── Stop scanner helper ─────────────────────────────────
   const stopScanner = useCallback(async () => {
     if (html5QrCodeRef.current) {
@@ -243,10 +236,10 @@ export default function StockAppPage() {
       <header className="bg-blue-900 text-white px-4 py-3 flex items-center justify-between sticky top-0 z-10">
         <h1 className="text-lg font-bold">在庫管理</h1>
         <button
-          onClick={() => router.push("/stock-app/login")}
+          onClick={() => router.push("/portal")}
           className="text-sm text-blue-200 hover:text-white"
         >
-          ログアウト
+          ポータルへ
         </button>
       </header>
 

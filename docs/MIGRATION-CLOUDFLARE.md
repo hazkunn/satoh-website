@@ -78,7 +78,7 @@ Stock change = one `db.batch([...])` holding `UPDATE stock SET qty = qty + ?`, t
 
 1. **Security fixes first (on Vercel, before moving):**
    - Add auth to `/api/stock/movement`, which is open to anyone now.
-   - The stock-app password is `NEXT_PUBLIC_STOCK_APP_PASSWORD` with a hardcoded fallback in `app/stock-app/login/page.tsx`, so it is **sent to every browser**. Move the check server-side.
+   - (Done 2026-12-02) The stock app now uses the portal login (proxy.ts + `/api/stock/movement` check); the old client-side password is gone.
    - Set `PORTAL_SESSION_SECRET`.
 2. **Data layer:** create `lib/db/` with `getStock`, `applyShiire`, `applyMovement` and `listShiire`, and point every caller at it:
    - `loadInventory.ts`

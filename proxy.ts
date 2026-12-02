@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
-// Optimistic gate for the internal portal: anything under /portal except the
-// login page needs a valid session cookie. Pages re-check on the server too.
+// Optimistic gate for the internal portal and the stock app: anything under /portal
+// (except the login page) and /stock-app needs a valid session cookie. Pages re-check on the server too.
 const SECRET = new TextEncoder().encode(
   process.env.PORTAL_SESSION_SECRET || "satoh-portal-demo-secret-change-me-0000",
 );
@@ -24,5 +24,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/portal", "/portal/:path*"],
+  matcher: ["/portal", "/portal/:path*", "/stock-app", "/stock-app/:path*"],
 };

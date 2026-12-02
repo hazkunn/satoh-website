@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPresignedUploadUrl } from "@/lib/r2";
+import { operator, unauthorized } from "@/lib/portal/operator";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,7 @@ export const runtime = "nodejs";
  * need the original bytes in R2 and will optimize later.
  */
 export async function POST(request: NextRequest) {
+  if (!(await operator())) return unauthorized();
   try {
     const body = await request.json();
     const { key, contentType, expiresIn } = body;
@@ -27,6 +29,10 @@ export async function POST(request: NextRequest) {
         { error: "Missing required fields: key, contentType" },
         { status: 400 }
       );
+    }
+
+    if (typeof key !== "string" || !key.startsWith("uploads/") || key.includes("..")) {
+      return NextResponse.json({ error: "key must start with uploads/" }, { status: 400 });
     }
 
     const url = await getPresignedUploadUrl(key, contentType, expiresIn);

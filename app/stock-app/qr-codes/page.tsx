@@ -20,10 +20,6 @@ export default function QrCodesPage() {
   useEffect(() => {
     (async () => {
       try {
-        if (sessionStorage.getItem("stock-app-auth") !== "ok") {
-          window.location.href = "/stock-app/login";
-          return;
-        }
         const res = await fetch("/api/stock/products");
         const data = await res.json();
         if (data.products) {

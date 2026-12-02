@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { uploadToR2 } from "@/lib/r2";
+import { operator, unauthorized } from "@/lib/portal/operator";
 import {
   optimizeImage,
   isOptimizableImage,
@@ -28,6 +29,7 @@ const MAX_INPUT_BYTES = 25 * 1024 * 1024; // 25 MB
  * bucket only ever stores web-ready bytes. Non-image files are stored as-is.
  */
 export async function POST(request: NextRequest) {
+  if (!(await operator())) return unauthorized();
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
@@ -50,6 +52,10 @@ export async function POST(request: NextRequest) {
     const timestamp = Date.now();
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const baseKey = customKey || `uploads/${timestamp}-${safeName}`;
+    // Only product photos live here; never let a caller overwrite stock or portal data.
+    if (!baseKey.startsWith("uploads/") || baseKey.includes("..")) {
+      return NextResponse.json({ error: "key must start with uploads/" }, { status: 400 });
+    }
 
     const inputBuffer = Buffer.from(await file.arrayBuffer());
 

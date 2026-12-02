@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { readStockJson, writeStockJson, type StockData } from "@/lib/r2Json";
+import { operator, unauthorized } from "@/lib/portal/operator";
 
 export type MovementType = "add" | "sold";
 
@@ -26,6 +27,8 @@ export type MovementLog = {
 const movementLogs: MovementLog[] = [];
 
 export async function POST(request: NextRequest) {
+  const op = await operator();
+  if (!op) return unauthorized();
   try {
     const body = (await request.json()) as MovementRequest;
     const { slug, model, type, quantity } = body;
@@ -85,7 +88,7 @@ export async function POST(request: NextRequest) {
       model: model ?? "",
       type,
       quantity,
-      operator: "user",
+      operator: op.name,
       beforeStock,
       afterStock,
     };
@@ -114,5 +117,6 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET() {
+  if (!(await operator())) return unauthorized();
   return NextResponse.json({ logs: movementLogs.slice(-50).reverse() });
   }

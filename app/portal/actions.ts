@@ -16,7 +16,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
     return { error: "ログインIDまたはパスワードが正しくありません" };
   }
   await createSession(memberId);
-  redirect(next.startsWith("/portal") && !next.startsWith("/portal/login") ? next : "/portal");
+  redirect((next.startsWith("/portal") && !next.startsWith("/portal/login")) || next.startsWith("/stock-app") ? next : "/portal");
 }
 
 export async function logout() {
