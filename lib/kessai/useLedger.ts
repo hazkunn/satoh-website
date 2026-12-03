@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isCustomer, isSupplier, type Torihiki } from "@/lib/master/types";
-import type { HanbaiRecord, ShiireRecord } from "@/lib/shiire/types";
+import { isOrder, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
 import { buildLedger, overdue, parseClosing, todayJst, type LedgerSlip, type Payment, type Period } from "./types";
 
 export type Side = "uri" | "kai";
@@ -47,7 +47,15 @@ export function useLedger(side: Side) {
       e.list.push(s); slips.set(k, e);
     };
     if (side === "uri") for (const r of so) add(r.customerCode, r.customer, { id: r.id, date: r.shipDate, amount: r.total, lines: r.lines.map((l) => ({ model: l.model, name: l.name, qty: l.qty, unit: l.unit, price: l.unitPrice })) });
-    else for (const r of po) add(r.supplierCode, r.supplier, { id: r.id, date: r.deliveredOn, amount: r.total, lines: r.lines.map((l) => ({ model: l.model, name: l.name, qty: l.qty, unit: l.unit, price: l.unitCost })) });
+    else for (const r of po) {
+      // 仕入 is payable when the goods arrive: 在庫注文 count per 仕入登録, not when ordered
+      if (!isOrder(r)) { add(r.supplierCode, r.supplier, { id: r.id, date: r.deliveredOn, amount: r.total, lines: r.lines.map((l) => ({ model: l.model, name: l.name, qty: l.qty, unit: l.unit, price: l.unitCost })) }); continue; }
+      for (const a of (r.arrivals || []).filter((x) => !x.cancelledAt)) {
+        const ls = a.lines.map((x) => ({ l: r.lines[x.i], qty: x.qty })).filter((x) => x.l);
+        add(r.supplierCode, r.supplier, { id: `${r.id}#${a.no}`, date: a.date, amount: Math.round(ls.reduce((s, x) => s + x.qty * x.l.unitCost, 0)),
+          lines: ls.map((x) => ({ model: x.l.model, name: x.l.name, qty: x.qty, unit: x.l.unit, price: x.l.unitCost })) });
+      }
+    }
 
     const kind = side === "uri" ? "入金" : "支払";
     const myPays = pays.filter((p) => p.kind === kind && live(p));

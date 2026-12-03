@@ -2,7 +2,8 @@
 
 // 社員モード for the public site. When an employee is signed in to the portal,
 // a bar appears at the bottom of every page with two modes:
-//   仕入 (stock IN)  — goods received from a supplier; raises the stock.
+//   在庫注文 (order) — goods ordered from a supplier for stock. The stock does NOT
+//                     change until the supplier's 納品書 is registered (仕入登録).
 //   受注 (stock OUT) — a customer's order shipped from stock; lowers the stock.
 // Each mode has its own cart. Items are added from the product pages, then
 // confirmed in one go, which updates the homepage stock in R2 and logs the
@@ -20,9 +21,9 @@ export type Mode = "shiire" | "hanbai";
 type Me = { id: string; name: string; dept: string };
 type AddInput = { slug: string; model: string; name: string; maker: string; stock?: number };
 type CartLine = AddInput & { qty: number; price: number };
-type Draft = { party: string; date: string; ref: string; note: string };
+type Draft = { party: string; date: string; ref: string; note: string; arrived?: boolean };
 type Cart = { lines: CartLine[]; draft: Draft };
-type Slip = { id: string; party: string; date: string; total: number; lines: { slug: string; model: string; name: string; price: number; qty: number; before: number; after: number }[] };
+type Slip = { id: string; party: string; date: string; total: number; pending?: boolean; lines: { slug: string; model: string; name: string; price: number; qty: number; before?: number; after?: number }[] };
 
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // JST
 const emptyDraft = (): Draft => ({ party: "", date: today(), ref: "", note: "" });
@@ -31,13 +32,13 @@ const emptyCart = (): Cart => ({ lines: [], draft: emptyDraft() });
 /** Everything that differs between the two modes. */
 const MODE = {
   shiire: {
-    label: "仕入", title: "仕入入庫", sub: "仕入先から入荷した商品を在庫に加えます",
+    label: "在庫注文", title: "在庫注文（発注）", sub: "仕入先に在庫用の商品を注文します。納品書が届いて「仕入登録」するまで在庫は増えません",
     api: "/api/portal/shiire", history: "/portal/kikou?tab=shiire",
     head: "bg-ai-deep", step: "text-ai-deep", btn: "bg-ai-deep hover:bg-ai", accent: "text-emerald-700",
-    party: "仕入先", date: "納品日", ref: "納品書番号", price: "仕入単価（税抜）", total: "仕入金額（税抜）",
-    after: "入庫後", sign: 1, confirm: "入庫を確定する（在庫に反映）", doneTitle: "入庫が完了しました",
-    empty: "「仕入」を押して入荷した商品を追加してください。", addLg: "仕入カートに追加",
-    tab: "仕入（入庫）", histName: "仕入",
+    party: "仕入先", date: "入荷予定日", ref: "注文番号", price: "仕入単価（税抜）", total: "注文金額（税抜）",
+    after: "入荷後", sign: 1, confirm: "在庫注文を登録する", doneTitle: "在庫注文を登録しました",
+    empty: "「在庫注文」を押して注文する商品を追加してください。", addLg: "在庫注文カートに追加",
+    tab: "在庫注文", histName: "在庫注文・仕入",
   },
   hanbai: {
     label: "受注", title: "受注出荷（出庫）", sub: "お客様の注文を登録し、在庫から出庫します",
@@ -66,10 +67,16 @@ const STORE = "satoh_trade_cart_v2";
 function toSlip(mode: Mode, r: ShiireRecord | HanbaiRecord): Slip {
   if (mode === "shiire") {
     const s = r as ShiireRecord;
-    return { id: s.id, party: s.supplier, date: s.deliveredOn, total: s.total, lines: s.lines.map((l) => ({ ...l, before: l.before ?? 0, after: l.after ?? 0, price: l.unitCost })) };
+    // 在庫注文: the stock moves only with each 仕入登録 (arrivals); old slips carry before/after on the line
+    const moves = (s.arrivals || []).filter((a) => !a.cancelledAt).flatMap((a) => a.lines);
+    const pending = !!s.arrivals && moves.length === 0;
+    return { id: s.id, party: s.supplier, date: s.deliveredOn, total: s.total, pending, lines: s.lines.map((l, i) => {
+      const m = moves.filter((x) => x.i === i && x.before !== undefined);
+      return { ...l, before: s.arrivals ? m[0]?.before : l.before, after: s.arrivals ? m.at(-1)?.after : l.after, price: l.unitCost };
+    }) };
   }
   const h = r as HanbaiRecord;
-  return { id: h.id, party: h.customer, date: h.shipDate, total: h.total, lines: h.lines.map((l) => ({ ...l, before: l.before ?? 0, after: l.after ?? 0, price: l.unitPrice })) };
+  return { id: h.id, party: h.customer, date: h.shipDate, total: h.total, lines: h.lines.map((l) => ({ ...l, price: l.unitPrice })) };
 }
 
 export default function ShiireMode({ children }: { children: React.ReactNode }) {
@@ -192,7 +199,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
       add({ slug: it.slug, model: it.model, name: it.name, maker: it.maker, stock: st ?? 0 });
       return;
     }
-    if (mode === "hanbai") { setPickErr("在庫にない商品は受注出荷できません。新商品は先に「仕入」で入庫してください。"); return; }
+    if (mode === "hanbai") { setPickErr("在庫にない商品は受注出荷できません。新商品は先に「在庫注文」して、入荷したら仕入登録してください。"); return; }
     setNewItem({ model: it.model, name: "", maker: "" });
   };
   const addNewItem = () => {
@@ -215,7 +222,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
     setError("");
     const base = lines.map(({ slug, model, name, maker, qty, price }) => ({ slug, model, name, maker, qty, p: price || 0 }));
     const body = mode === "shiire"
-      ? { supplier: draft.party, deliveredOn: draft.date, slipNo: draft.ref, note: draft.note, lines: base.map(({ p, ...l }) => ({ ...l, unitCost: p })) }
+      ? { supplier: draft.party, deliveredOn: draft.date, slipNo: draft.ref, note: draft.note, arrived: !!draft.arrived, lines: base.map(({ p, ...l }) => ({ ...l, unitCost: p })) }
       : { customer: draft.party, shipDate: draft.date, orderNo: draft.ref, note: draft.note, lines: base.map(({ p, ...l }) => ({ ...l, unitPrice: p })) };
     try {
       const res = await fetch(cfg.api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -224,7 +231,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
       const slip = toSlip(mode, data.record);
       setDone(slip);
       setHistory((h) => ({ ...h, [mode]: [slip, ...h[mode]] }));
-      setLive((r) => ({ ...r, ...Object.fromEntries(slip.lines.map((l) => [lineKey(l.slug, l.model), l.after])) }));
+      setLive((r) => ({ ...r, ...Object.fromEntries(slip.lines.filter((l) => l.after !== undefined).map((l) => [lineKey(l.slug, l.model), l.after!])) }));
       updateCart(mode, () => emptyCart());
       setStep("done");
       router.refresh();
@@ -313,12 +320,16 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                   {done.lines.map((l) => (
                     <li key={lineKey(l.slug, l.model)} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                       <div className="min-w-0"><p className="truncate font-num font-bold">{l.model || l.name}</p><p className="truncate text-xs text-muted">{l.name} ・ {l.qty}点</p></div>
-                      <p className="shrink-0 font-num text-sm">在庫 {l.before} → <b className={cfg.accent}>{l.after}</b></p>
+                      <p className="shrink-0 font-num text-sm">{l.after !== undefined ? <>在庫 {l.before} → <b className={cfg.accent}>{l.after}</b></> : <span className="font-bold text-amber-700">入荷待ち</span>}</p>
                     </li>
                   ))}
                 </ul>
                 <p className="mt-3 text-right text-sm">{cfg.total.replace("（税抜）", "")} <b className="font-num text-lg">{yen(done.total)}</b></p>
-                <p className="mt-4 text-xs leading-relaxed text-muted">ホームページの在庫数に反映済みです。履歴は機工マスターの「{cfg.histName}」タブで確認できます。</p>
+                {done.pending ? (
+                  <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-800">まだ在庫は増えていません。納品書が届いたら <Link href={`/portal/denpyo/${done.id}#nyuka`} className="font-bold underline">{done.id} の仕入登録</Link> で入荷数を入力すると在庫に入ります（機工マスターの「{cfg.histName}」タブの「入荷待ち」からも開けます）。</p>
+                ) : (
+                  <p className="mt-4 text-xs leading-relaxed text-muted">ホームページの在庫数に反映済みです。履歴は機工マスターの「{cfg.histName}」タブで確認できます。</p>
+                )}
                 <div className="mt-5 grid grid-cols-2 gap-2">
                   <button onClick={() => { setStep("edit"); setDone(null); }} className="rounded-full border border-line px-4 py-2.5 text-sm font-bold hover:border-ai">続けて入力</button>
                   <Link href={cfg.history} className={`rounded-full px-4 py-2.5 text-center text-sm font-bold text-white ${cfg.btn}`}>{cfg.label}履歴を見る</Link>
@@ -328,7 +339,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
               <>
                 {step === "edit" && (
                   <div className="border-b border-line bg-steel/40 px-5 py-3">
-                    <ItemPicker onPick={onPick} placeholder={mode === "shiire" ? "品番・品名・メーカーで検索して仕入に追加" : "品番・品名・メーカーで検索して受注に追加"} />
+                    <ItemPicker onPick={onPick} placeholder={mode === "shiire" ? "品番・品名・メーカーで検索して在庫注文に追加" : "品番・品名・メーカーで検索して受注に追加"} />
                     {pickErr && <p className="mt-2 text-[11px] font-bold text-kohaku">{pickErr}</p>}
                     {mode === "shiire" && !newItem && (
                       <button type="button" onClick={() => { setNewItem({ model: "", name: "", maker: "" }); setPickErr(""); }} className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-ai hover:underline">
@@ -345,7 +356,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                         <input value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") addNewItem(); }} placeholder="品名 *" className="w-full rounded-lg border border-line px-3 py-2 outline-none focus:border-ai" />
                         <div className="flex justify-end gap-2">
                           <button type="button" onClick={() => setNewItem(null)} className="rounded-full border border-line px-4 py-1.5 text-xs font-bold hover:border-ai">キャンセル</button>
-                          <button type="button" onClick={addNewItem} disabled={!newItem.model.trim() || !newItem.name.trim()} className={`rounded-full px-4 py-1.5 text-xs font-bold text-white disabled:opacity-40 ${cfg.btn}`}>仕入カートに追加</button>
+                          <button type="button" onClick={addNewItem} disabled={!newItem.model.trim() || !newItem.name.trim()} className={`rounded-full px-4 py-1.5 text-xs font-bold text-white disabled:opacity-40 ${cfg.btn}`}>在庫注文カートに追加</button>
                         </div>
                       </div>
                     )}
@@ -454,6 +465,12 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                         </div>
                         <input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="備考（任意）"
                           className="w-full rounded-lg border border-line bg-white px-3 py-2 outline-none focus:border-ai" />
+                        {mode === "shiire" && (
+                          <label className="flex items-start gap-2 rounded-lg border border-line bg-white px-3 py-2 text-xs">
+                            <input type="checkbox" checked={!!draft.arrived} onChange={(e) => setDraft({ ...draft, arrived: e.target.checked })} className="mt-0.5 accent-ai" />
+                            <span><b>もう入荷している</b>（今日の日付で仕入登録して、すぐ在庫に入れる）<span className="block text-muted">通常はチェックなし：注文だけ登録し、納品書が届いたら仕入登録します。</span></span>
+                          </label>
+                        )}
                       </div>
                     ) : (
                       <dl className="space-y-1 text-sm">
@@ -461,6 +478,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                         <div className="flex justify-between"><dt className="text-muted">{cfg.date}</dt><dd className="font-num">{draft.date}</dd></div>
                         {draft.ref && <div className="flex justify-between"><dt className="text-muted">{cfg.ref}</dt><dd>{draft.ref}</dd></div>}
                         {draft.note && <div className="flex justify-between gap-4"><dt className="text-muted">備考</dt><dd className="truncate">{draft.note}</dd></div>}
+                        {mode === "shiire" && <div className="flex justify-between"><dt className="text-muted">在庫</dt><dd className={`font-bold ${draft.arrived ? "text-emerald-700" : "text-amber-700"}`}>{draft.arrived ? "入荷済み：すぐ在庫に入れる" : "入荷待ち：まだ在庫は増えない"}</dd></div>}
                         <div className="flex justify-between"><dt className="text-muted">担当</dt><dd>{me.name}</dd></div>
                       </dl>
                     )}
@@ -470,7 +488,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                       <span className="text-right"><span className="block text-[10px] text-muted">{cfg.total}</span><b className="font-num text-xl">{yen(total)}</b></span>
                     </div>
                     {step === "edit" && missingPrice && <p className="mt-2 text-[11px] text-amber-700">※ 単価が未入力の行があります（¥0で登録されます）</p>}
-                    {shortLines.length > 0 && <p className="mt-2 text-[11px] font-bold text-kohaku">※ 在庫が足りない行があります。数量を減らすか、先に仕入を登録してください。</p>}
+                    {shortLines.length > 0 && <p className="mt-2 text-[11px] font-bold text-kohaku">※ 在庫が足りない行があります。数量を減らすか、先に入荷分を仕入登録してください。</p>}
                     {error && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-kohaku">{error}</p>}
 
                     {step === "edit" ? (
@@ -482,7 +500,7 @@ export default function ShiireMode({ children }: { children: React.ReactNode }) 
                       <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
                         <button onClick={() => setStep("edit")} disabled={busy} className="rounded-full border border-line bg-white px-5 py-3 text-sm font-bold hover:border-ai">戻る</button>
                         <button onClick={submit} disabled={busy} className="rounded-full bg-kohaku py-3 text-sm font-bold text-white hover:bg-kohaku-dark disabled:opacity-60">
-                          {busy ? "処理中…" : cfg.confirm}
+                          {busy ? "処理中…" : mode === "shiire" && draft.arrived ? "注文＋仕入を登録する（在庫に入れる）" : cfg.confirm}
                         </button>
                       </div>
                     )}

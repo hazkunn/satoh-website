@@ -5,6 +5,7 @@ import { getSession } from "@/lib/portal/session";
 import { memberById } from "@/lib/portal/data";
 import { ShiireError, listShiire, receiveShiire } from "@/lib/shiire/store";
 import type { ShiireRequest } from "@/lib/shiire/types";
+import { MasterError } from "@/lib/master/store";
 
 async function operator() {
   const s = await getSession();
@@ -18,7 +19,7 @@ export async function GET() {
     return NextResponse.json({ records: await listShiire() }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("[api/portal/shiire] read failed:", e);
-    return NextResponse.json({ error: "仕入履歴の読み込みに失敗しました" }, { status: 500 });
+    return NextResponse.json({ error: "在庫注文・仕入履歴の読み込みに失敗しました" }, { status: 500 });
   }
 }
 
@@ -36,9 +37,9 @@ export async function POST(request: NextRequest) {
     revalidateTag("inventory", { expire: 0 }); // expire now, so the refresh right after shows the new stock
     return NextResponse.json({ record });
   } catch (e) {
-    if (e instanceof ShiireError) return NextResponse.json({ error: e.message }, { status: 400 });
+    if (e instanceof ShiireError || e instanceof MasterError) return NextResponse.json({ error: e.message }, { status: 400 });
     if (txMessage(e)) return NextResponse.json({ error: txMessage(e) }, { status: 503 });
     console.error("[api/portal/shiire] write failed:", e);
-    return NextResponse.json({ error: "入庫処理に失敗しました（在庫データに接続できません）" }, { status: 500 });
+    return NextResponse.json({ error: "在庫注文の登録に失敗しました（在庫データに接続できません）" }, { status: 500 });
   }
 }

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/portal/ui";
 import { yen } from "@/lib/master/types";
-import type { HanbaiRecord, ShiireRecord } from "@/lib/shiire/types";
+import { poBookings, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
 
 const live = (r: { status?: string }) => r.status !== "取消";
 const pct = (g: number, s: number) => (s ? `${Math.round((g / s) * 1000) / 10}%` : "—");
@@ -25,7 +25,7 @@ export default function Jisseki() {
   }, []);
 
   const months = useMemo(() => {
-    const set = new Set<string>([month, ...(so || []).map((r) => r.shipDate.slice(0, 7)), ...po.map((r) => r.deliveredOn.slice(0, 7))]);
+    const set = new Set<string>([month, ...(so || []).map((r) => r.shipDate.slice(0, 7)), ...po.flatMap((r) => poBookings(r).map((b) => b.date.slice(0, 7)))]);
     return [...set].sort().reverse();
   }, [so, po, month]);
 
@@ -43,16 +43,18 @@ export default function Jisseki() {
       cust.set(key, c);
     }
     const sup = new Map<string, { name: string; n: number; total: number; direct: number }>();
-    for (const r of po.filter((x) => x.deliveredOn.startsWith(month))) {
+    // 仕入 counts when it arrives (在庫注文: each 仕入登録 on its own date)
+    const books = po.flatMap((r) => poBookings(r).filter((b) => b.date.startsWith(month)).map((b) => ({ r, ...b })));
+    for (const { r, amount } of books) {
       const key = r.supplier.trim();
       const s = sup.get(key) || { name: r.supplier, n: 0, total: 0, direct: 0 };
-      s.n++; s.total += r.total; if (r.linkedSo) s.direct += r.total;
+      s.n++; s.total += amount; if (r.linkedSo) s.direct += amount;
       sup.set(key, s);
     }
     // 日計
     const days = new Map<string, { sales: number; buy: number }>();
     for (const r of (so || []).filter((x) => x.shipDate.startsWith(month))) { const d = days.get(r.shipDate) || { sales: 0, buy: 0 }; d.sales += r.total; days.set(r.shipDate, d); }
-    for (const r of po.filter((x) => x.deliveredOn.startsWith(month))) { const d = days.get(r.deliveredOn) || { sales: 0, buy: 0 }; d.buy += r.total; days.set(r.deliveredOn, d); }
+    for (const b of books) { const d = days.get(b.date) || { sales: 0, buy: 0 }; d.buy += b.amount; days.set(b.date, d); }
     const c = [...cust.values()].sort((a, b) => b.sales - a.sales);
     return {
       cust: c, sup: [...sup.values()].sort((a, b) => b.total - a.total), days: [...days.entries()].sort((a, b) => a[0].localeCompare(b[0])),

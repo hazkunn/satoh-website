@@ -35,6 +35,9 @@ export type ShiireRecord = {
   note?: string;
   lines: (ShiireLine & SlipLineExtra & { before?: number; after?: number })[];
   total: number;
+  /** 在庫注文 (order placed from the cart): present = stock goes in only when a 仕入
+   *  (納品書) is registered against it. Absent = old slip, booked in full on deliveredOn. */
+  arrivals?: ShiireArrival[];
   // 伝票入力 only
   supplierCode?: string;
   linkedSo?: string; // 売上仕入同時: the 売上伝票 this purchase was made for
@@ -43,13 +46,55 @@ export type ShiireRecord = {
   cancelledBy?: string;
 };
 
+/** One 仕入 (supplier's 納品書) registered against a 在庫注文. */
+export type ShiireArrival = {
+  no: number; // 1, 2, … within the order
+  at: string; // ISO, when it was entered
+  date: string; // 仕入日 (YYYY-MM-DD)
+  slipNo?: string; // 仕入先の納品書番号
+  note?: string;
+  by: string;
+  lines: { i: number; qty: number; before?: number; after?: number }[]; // i = index into record.lines
+  cancelledAt?: string;
+  cancelledBy?: string;
+};
+
+export type NyukaStatus = "未入荷" | "一部入荷" | "入荷済";
+export const isOrder = (r: ShiireRecord) => Array.isArray(r.arrivals);
+const liveArrivals = (r: ShiireRecord) => (r.arrivals || []).filter((a) => !a.cancelledAt);
+/** received qty per line (only counts arrivals that are not cancelled) */
+export function receivedOf(r: ShiireRecord): number[] {
+  const got = r.lines.map(() => 0);
+  for (const a of liveArrivals(r)) for (const l of a.lines) got[l.i] = (got[l.i] || 0) + l.qty;
+  return got;
+}
+export function nyukaOf(r: ShiireRecord): NyukaStatus {
+  if (!isOrder(r)) return "入荷済";
+  const got = receivedOf(r);
+  if (r.lines.every((l, i) => got[i] >= l.qty)) return "入荷済";
+  return got.some((g) => g > 0) ? "一部入荷" : "未入荷";
+}
+/** 仕入計上: when and how much each purchase counts in the books (ledger, 月計).
+ *  Old slips: all of it on deliveredOn. 在庫注文: each 仕入 on its own date. */
+export function poBookings(r: ShiireRecord): { date: string; amount: number; slipNo?: string; no?: number }[] {
+  if (!isOrder(r)) return [{ date: r.deliveredOn, amount: r.total, slipNo: r.slipNo }];
+  return liveArrivals(r).map((a) => ({
+    date: a.date, slipNo: a.slipNo, no: a.no,
+    amount: Math.round(a.lines.reduce((s, l) => s + l.qty * (r.lines[l.i]?.unitCost || 0), 0)),
+  }));
+}
+
 export type ShiireRequest = {
   supplier: string;
   deliveredOn: string;
   slipNo?: string;
   note?: string;
   lines: ShiireLine[];
+  arrived?: boolean; // 「入荷済み」: register the 仕入 in full right away
 };
+
+/** 仕入登録 against a 在庫注文. */
+export type NyukaInput = { date: string; slipNo?: string; note?: string; lines: { i: number; qty: number }[] };
 
 /** Suppliers offered in the picker; anything else can be typed freely. */
 export const SUPPLIERS = [

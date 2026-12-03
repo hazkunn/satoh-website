@@ -9,7 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/portal/ui";
 import ItemPicker, { type PickedItem } from "@/components/master/ItemPicker";
 import { UNITS, isCustomer, isSupplier, rid, yen, type Mitsumori, type Tanka, type Torihiki } from "@/lib/master/types";
-import { MANUAL_SLUG, taxOf, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
+import { MANUAL_SLUG, isOrder, nyukaOf, receivedOf, taxOf, type HanbaiRecord, type ShiireRecord } from "@/lib/shiire/types";
 
 export type Kind = "uriage" | "shiire";
 
@@ -167,6 +167,8 @@ export default function DenpyoEditor({ kind }: { kind: Kind }) {
           ))}
         </div>
       </div>
+
+      {kind === "shiire" && !params.get("copy") && <OpenOrders po={po} />}
 
       {/* header */}
       <section className="grid gap-4 rounded-2xl border border-line bg-white p-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -353,5 +355,38 @@ function Hist({ rows, onUse, useLabel = "使う" }: { rows: { id: string; date: 
         </li>
       ))}
     </ul>
+  );
+}
+
+// 仕入 is normally registered against a 在庫注文: list the ones still waiting for goods, one click opens its 仕入登録.
+function OpenOrders({ po }: { po: ShiireRecord[] }) {
+  const open = po.filter((r) => r.status !== "取消" && isOrder(r) && nyukaOf(r) !== "入荷済")
+    .sort((a, b) => (a.deliveredOn || "").localeCompare(b.deliveredOn || ""));
+  return (
+    <section className="rounded-2xl border border-amber-300 bg-amber-50/60 p-5">
+      <h2 className="flex items-center gap-2 font-black">入荷待ちの在庫注文<span className="rounded-full bg-amber-500 px-2 py-0.5 font-num text-xs text-white">{open.length}件</span></h2>
+      <p className="mt-1 text-xs text-muted">納品書が届いた注文をクリックして、納品書の内容（仕入日・納品書番号・数量）を入力してください。在庫注文にない仕入だけ、下の伝票に入力します。</p>
+      {open.length ? (
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {open.map((r) => {
+            const got = receivedOf(r), st = nyukaOf(r);
+            const left = r.lines.map((l, i) => ({ l, n: l.qty - (got[i] || 0) })).filter((x) => x.n > 0);
+            return (
+              <li key={r.id}>
+                <Link href={`/portal/denpyo/${r.id}#nyuka`} className="block h-full rounded-xl border border-line bg-white p-3 hover:border-amber-500 hover:shadow-sm">
+                  <div className="flex items-center gap-2 text-sm">
+                    <b className="truncate">{r.supplier}</b>
+                    <span className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold ${st === "一部入荷" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}`}>{st}</span>
+                  </div>
+                  <div className="mt-0.5 font-num text-[11px] text-muted">{r.id}{r.deliveredOn ? `・予定 ${r.deliveredOn}` : ""}{r.slipNo ? `・${r.slipNo}` : ""}</div>
+                  <div className="mt-1.5 truncate text-xs">{left.slice(0, 3).map((x) => `${x.l.model || x.l.name} 残${x.n}`).join("、")}{left.length > 3 ? ` 他${left.length - 3}件` : ""}</div>
+                  <div className="mt-2 text-right text-xs font-bold text-amber-700">仕入登録 →</div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="mt-3 text-sm text-muted">入荷待ちの在庫注文はありません。</p>}
+    </section>
   );
 }

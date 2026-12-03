@@ -4,7 +4,7 @@ import { transact } from "@/lib/r2Tx";
 import { getModelCodesForSlug, getProductBySlug } from "@/lib/inventory";
 import { MasterError, setMitsumoriStatus } from "@/lib/master/store";
 import { rid } from "@/lib/master/types";
-import { isManual, type HanbaiRecord, type ShiireInput, type ShiireRecord, type SlipLineInput, type UriageInput } from "./types";
+import { isManual, isOrder, receivedOf, type HanbaiRecord, type ShiireInput, type ShiireRecord, type SlipLineInput, type UriageInput } from "./types";
 
 // 売上入力 / 仕入入力 (like 機工マスター): one slip per sale or purchase, with free
 // (non-catalogue) lines allowed. Only lines marked fromStock move the homepage stock.
@@ -177,7 +177,12 @@ export async function cancelSlip(id: string, op: { name: string }) {
   if (!rec) throw new MasterError("伝票が見つかりません");
   if (rec.status === "取消") throw new MasterError("この伝票はすでに取消済みです");
 
-  const moved = rec.lines.filter((l) => l.before !== undefined && l.after !== undefined);
+  // 在庫注文: only the quantities that actually arrived went into the stock
+  const order = !isSo && isOrder(rec as ShiireRecord) ? (rec as ShiireRecord) : null;
+  const got = order ? receivedOf(order) : [];
+  const moved = order
+    ? order.lines.map((l, i) => ({ ...l, qty: got[i] || 0 })).filter((l, i) => l.qty > 0 && l.fromStock !== false && l.slug && order.lines[i])
+    : rec.lines.filter((l) => l.before !== undefined && l.after !== undefined);
   const stock = moved.length ? await tx.stock() : null;
   if (stock) {
     const short: string[] = [];
