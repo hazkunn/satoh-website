@@ -43,6 +43,12 @@ function Kikou() {
           <Link href="/portal/denpyo/new?kind=shiire" className="inline-flex items-center gap-2 rounded-full bg-ai px-5 py-2.5 text-sm font-bold text-white hover:bg-ai-deep">
             <Icon name="plus" className="h-4 w-4" />仕入入力
           </Link>
+          <Link href="/inventory?hanbai=1" className="inline-flex items-center gap-2 rounded-full border-2 border-emerald-700 bg-white px-5 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-50">
+            <Icon name="cart" className="h-4 w-4" />受注（出庫）
+          </Link>
+          <Link href="/inventory?shiire=1" className="inline-flex items-center gap-2 rounded-full border-2 border-ai bg-white px-5 py-2 text-sm font-bold text-ai hover:bg-sky-50">
+            <Icon name="cart" className="h-4 w-4" />在庫注文
+          </Link>
         </div>
       </div>
 

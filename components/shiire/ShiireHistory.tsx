@@ -89,7 +89,7 @@ export default function ShiireHistory({ id, kind = "shiire" }: { id?: string; ki
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={k.search}
             className="w-full rounded-lg border border-line bg-steel py-2 pl-9 pr-3 text-sm outline-none focus:border-ai focus:bg-white" />
         </div>
-        <Link href={k.cartHref} className="text-xs font-bold text-muted hover:text-ink" title="商品ページのカートから登録">{kind === "shiire" ? "カートで在庫注文" : "カートで登録"}</Link>
+        <Link href={k.cartHref} className="rounded-full border border-line bg-white px-4 py-2 text-sm font-bold hover:border-ai" title="商品ページのカートから登録">{kind === "shiire" ? "在庫注文（カート）" : "受注（カート）"}</Link>
         <Link href={k.newHref} className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-white ${k.btn}`}>
           <Icon name="plus" className="h-4 w-4" />{k.newLabel}
         </Link>
